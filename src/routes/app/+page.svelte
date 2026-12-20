@@ -1,0 +1,204 @@
+<script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { invalidateAll } from '$app/navigation';
+	import type { Schedule } from '#lib/schedule.ts';
+	import LoadHistory from '#lib/ui/LoadHistory.svelte';
+	import Lookback from '#lib/ui/Lookback.svelte';
+	import PlanView from '#lib/ui/PlanView.svelte';
+	import Setup from '#lib/ui/Setup.svelte';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	const schedule = $derived(data.schedule);
+	const week = $derived(data.week);
+	// Setup until the user has asked for a plan once; afterwards only when they choose "Edit my week".
+	let editing = $state(untrack(() => !data.schedule.ready));
+	let prepared = $state(false);
+	let busy = $state(false);
+	let failed = $state(false);
+	let confirmDelete = $state(false);
+	let startStep = $state(1);
+
+	const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+
+	/** Saves the week, then asks the server for the plan again: the plan is always computed there. */
+	async function save(next: Schedule): Promise<boolean> {
+		busy = true;
+		failed = false;
+		try {
+			const response = await fetch('/app/schedule', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ ...next, timeZone: browserZone() })
+			});
+			if (!response.ok) throw new Error('save failed');
+			await invalidateAll();
+			return true;
+		} catch {
+			failed = true;
+			return false;
+		} finally {
+			busy = false;
+		}
+	}
+
+	// Past workouts are placed on days in the visitor's own time zone. Settle that before the
+	// setup opens, so that nothing reloads under the user while they fill it in.
+	onMount(async () => {
+		if (data.schedule.timeZone !== browserZone()) await save(data.schedule);
+		prepared = true;
+	});
+
+	async function generate(next: Schedule) {
+		if (await save(next)) {
+			editing = false;
+			window.scrollTo({ top: 0 });
+		}
+	}
+
+	const suggested = $derived(week?.days.filter((d) => d.lift).map((d) => ({ weekday: d.weekday, minute: d.lift!.minute })) ?? []);
+	const sends = $derived(week?.sends ?? []);
+	const empty = $derived(week?.days.filter((d) => d.free).length ?? 0);
+	const writes = $derived(sends.filter((s) => s.action !== 'keep'));
+	const inHevy = $derived(writes.length > 0 && writes.every((s) => s.action === 'update'));
+	const updating = $derived(sends.some((s) => s.action === 'update'));
+	const kept = $derived(sends.filter((s) => s.action === 'keep'));
+</script>
+
+<svelte:head><title>Your week · Matchweek</title></svelte:head>
+
+{#if !week}
+	<h1>Your week</h1>
+	<p class="banner warn" role="status">Hevy is not responding right now, so your routines could not be loaded. Your saved week is safe; try again in a few minutes.</p>
+{:else if editing}
+	<h1>Set up your week</h1>
+	{#if prepared}
+		<Setup
+			{schedule}
+			{suggested}
+			routines={week.routines}
+			{busy}
+			{failed}
+			onsave={generate}
+			oncancel={schedule.ready ? () => (editing = false) : undefined}
+			start={startStep}
+		/>
+	{:else}
+		<p class="muted">Loading…</p>
+	{/if}
+{:else}
+	<h1>Your week</h1>
+	{#if week.range}<p class="muted range">{week.range}</p>{/if}
+	<div class="toolbar">
+		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>Edit my week</button>
+		<form method="POST" action="/app/refresh"><button class="secondary" type="submit">Regenerate</button></form>
+	</div>
+
+	{#if form && 'error' in form && form.error}
+		<div class="banner warn" role="alert"><p><strong>Not sent to Hevy.</strong> {form.error}</p></div>
+	{:else if form && 'done' in form && form.done}
+		<div class="banner" role="status">
+			{#if form.sent.length}
+				<p><strong>Sent to Hevy</strong>, in your "Matchweek" folder{form.updated ? ` (${form.updated} updated, no duplicates)` : ''}:</p>
+				<ul>{#each form.sent as title (title)}<li>{title}</li>{/each}</ul>
+			{:else}
+				<p><strong>Nothing needed copying.</strong></p>
+			{/if}
+			{#if form.own.length}
+				<p>Use your own routine for {form.own.length === 1 ? 'this session' : 'these sessions'} (Hevy's free plan holds four routines, so only changed sessions are copied):</p>
+				<ul>{#each form.own as line (line)}<li>{line}</li>{/each}</ul>
+			{/if}
+			<p>Your own routines were not touched.{form.sent.length ? ' Pull down in Hevy to refresh.' : ''}</p>
+		</div>
+	{/if}
+	{#if week.problems.length}
+		<div class="banner warn" role="alert"><p><strong>This plan did not pass its own check, so it cannot be sent.</strong> {week.problems.join(' ')}</p></div>
+	{/if}
+
+	<p class="lead2">
+		{#if week.lifts === 0}
+			No routine could be placed. Check your lifting days under "Edit my week".
+		{:else if schedule.events.length === 0}
+			No sport entered, so nothing changes. Add your matches under "Edit my week".
+		{:else if week.changes === 0}
+			Your week fits as it is. Nothing to change.
+		{:else}
+			{week.changes} change{week.changes === 1 ? '' : 's'} this week. {empty ? `${empty} lifting day${empty === 1 ? ' has' : 's have'} no routine yet.` : 'The rest stays as you planned it.'}
+		{/if}
+	</p>
+	{#if data.fresh}<p class="banner" role="status">Plan updated from Hevy just now.</p>{/if}
+	{#if week.load.lighterOn}
+		<p class="banner">
+			<strong>Lighter week is on.</strong>
+			<button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: 0 })}>Back to the normal week</button>
+		</p>
+	{:else if week.load.suggestLighter}
+		<p class="banner">
+			<strong>Suggested: a lighter week.</strong> {week.load.suggestLighter.text}
+			<button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: Date.now() + 7 * 86_400_000 })}>Make this a lighter week</button>
+		</p>
+	{/if}
+
+	<PlanView {week} onfix={() => { startStep = 2; editing = true; }} />
+
+	{#if !week.load.lighterOn && !week.load.suggestLighter && week.lifts > 0}
+		<p><button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: Date.now() + 7 * 86_400_000 })}>Make this a lighter week (deload)</button></p>
+	{/if}
+
+	{#if sends.length && week.problems.length === 0}
+		<form method="POST" action="?/send" class="send">
+			<p><strong>{writes.length === 0 ? 'Your Hevy account is full' : inHevy ? 'Already in Hevy. Changed something? Send again.' : updating ? 'Update your week in Hevy' : 'Send your week to Hevy'}</strong></p>
+			{#if week.limited}
+				<p>
+					Hevy's free plan holds four routines, so {writes.length ? 'only changed sessions are copied' : 'nothing can be copied'}.
+					{#if kept.some((k) => k.changed)}For a lighter session with no copy, follow the sets under "Why?" on its card.{/if}
+				</p>
+			{/if}
+			<ul>
+				{#each sends as item (item.routineId)}
+					<li>
+						{#if item.action === 'keep'}
+							{item.day}: use your own routine "{item.originalTitle}"{item.changed ? ', with the changes shown above' : ' (unchanged)'}
+						{:else}
+							{item.newTitle}
+						{/if}
+						<input type="hidden" name="routine" value="{item.routineId}|{item.digest}" />
+					</li>
+				{/each}
+			</ul>
+			<p>Copies your week into a "Matchweek" folder in Hevy{updating ? ', replacing the copies already there' : ''}. Train from that folder. Your own routines are never changed.</p>
+			<p class="muted">MD = match day · MD-1 = day before · MD+1 = day after</p>
+			{#if inHevy}<p class="muted">To change an exercise, edit your own routine and send again.</p>{/if}
+			{#if week.leftover}<p class="muted">{week.leftover === 1 ? 'One copy' : `${week.leftover} copies`} from an earlier week will be marked "Old".</p>{/if}
+			{#if week.mayNotFit}<p class="muted">If your Hevy plan holds only four routines, changed days are copied and you use your own routines for the rest.</p>{/if}
+			{#if writes.length}
+				<div class="actions"><button class={inHevy ? 'secondary' : 'primary'} type="submit">{inHevy ? 'Send again' : 'Confirm and send to Hevy'}</button></div>
+			{/if}
+		</form>
+	{/if}
+
+	<LoadHistory load={week.load} />
+	<details class="panel">
+		<summary>Before your last competitions</summary>
+		<Lookback sessions={data.sessions} events={schedule.events} timeZone={schedule.timeZone} now={data.now} />
+	</details>
+{/if}
+
+<details class="panel account-panel">
+	<summary>Account</summary>
+	<p class="muted">Connected as {data.username}.</p>
+	<form method="POST" action="/auth/logout"><button class="secondary" type="submit">Sign out</button></form>
+	{#if confirmDelete}
+		<div class="banner warn" role="alert">
+			<p><strong>Delete everything?</strong> Your tokens, your saved week and all cached Hevy data are removed from this app. Nothing in your Hevy account changes.</p>
+			<div class="actions">
+				<form method="POST" action="/account/delete"><button class="danger" type="submit">Yes, delete everything</button></form>
+				<button type="button" class="secondary" onclick={() => (confirmDelete = false)}>Cancel</button>
+			</div>
+		</div>
+	{:else}
+		<p><button type="button" class="danger" onclick={() => (confirmDelete = true)}>Disconnect &amp; delete my data</button></p>
+	{/if}
+</details>
+<p class="muted">Not medical advice. With pain or a suspected injury, see a doctor or physiotherapist.</p>

@@ -1,0 +1,35 @@
+# Matchweek on a single host. The only way in from the internet is the reverse
+# proxy in front of it (Tailscale Funnel); the container port is bound to
+# loopback and never published on a public interface.
+name: matchweek
+services:
+  app:
+    build:
+      context: ..
+    image: matchweek:local
+    restart: unless-stopped
+    env_file: ./.env
+    environment:
+      ADDRESS_HEADER: x-forwarded-for
+      XFF_DEPTH: "1"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - data:/data
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+    user: "1000:1000"
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 384m
+    cpus: 1.0
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+volumes:
+  data:

@@ -1,0 +1,86 @@
+import { fail, redirect } from '@sveltejs/kit';
+import { getSender, getStore, getSync } from '#lib/server/context.ts';
+import { clearSessionCookie } from '#lib/server/cookies.ts';
+import { HevyRefused, HevyUnavailable, ReconnectRequired, WriteOutsideFolder } from '#lib/server/hevy/client.ts';
+import { PreviewStale, SendInProgress, type WeekView } from '#lib/server/send.ts';
+import type { PastSession } from '#lib/lookback.ts';
+import type { Actions, PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, cookies, url }) => {
+	const user = locals.user;
+	if (!user) redirect(303, '/');
+	getStore().touch(user.id);
+	const sender = getSender();
+
+	let week: WeekView | null = null;
+	let sessions: PastSession[] = [];
+	try {
+		week = await sender.preview(user.id);
+		sessions = await getSync().pastSessions(user.id);
+	} catch (error) {
+		if (error instanceof ReconnectRequired) {
+			clearSessionCookie(cookies);
+			redirect(303, '/?connect=expired');
+		}
+		if (!(error instanceof HevyUnavailable)) throw error;
+	}
+
+	return {
+		username: user.username,
+		schedule: sender.schedule(user.id),
+		week,
+		// Times and set counts only; which routine a workout came from and the weights lifted stay on the server.
+		sessions: sessions.map(({ routineId: _routineId, best: _best, ...rest }) => rest),
+		now: Date.now(),
+		fresh: url.searchParams.has('fresh')
+	};
+};
+
+export const actions: Actions = {
+	/** Writes the week shown on the page into the Matchweek folder. The fingerprints tie the confirmation to what was shown. */
+	send: async ({ request, locals, cookies }) => {
+		if (!locals.user) redirect(303, '/');
+		const form = await request.formData();
+		const confirmed = form
+			.getAll('routine')
+			.filter((v): v is string => typeof v === 'string' && v.length <= 160 && v.includes('|'))
+			.slice(0, 8)
+			.map((v) => ({ routineId: v.slice(0, v.lastIndexOf('|')), digest: v.slice(v.lastIndexOf('|') + 1) }));
+		if (confirmed.length === 0) return fail(400, { error: 'There is nothing to send.' });
+
+		try {
+			const result = await getSender().send(locals.user.id, confirmed);
+			console.info(JSON.stringify({ event: 'send_done', created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept }));
+			return { done: true, created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept, sent: [...result.updated, ...result.created], own: result.own };
+		} catch (error) {
+			// What went wrong, for the operator: the kind of failure and Hevy's status and code. Never tokens or routine content.
+			console.error(
+				JSON.stringify({
+					event: 'send_failed',
+					kind: error instanceof Error ? error.name || error.constructor.name : 'unknown',
+					...(error instanceof HevyRefused ? { status: error.status, code: error.code } : {})
+				})
+			);
+			if (error instanceof ReconnectRequired) {
+				clearSessionCookie(cookies);
+				redirect(303, '/?connect=expired');
+			}
+			if (error instanceof PreviewStale) {
+				return fail(409, { error: 'Your week or your routines changed after this plan was shown, so nothing was created. Check the plan and confirm again.' });
+			}
+			if (error instanceof WriteOutsideFolder) {
+				return fail(409, { error: 'A routine in your Matchweek folder was moved or renamed in Hevy, so it was left alone and the send stopped there. Tap Regenerate, then send again.' });
+			}
+			if (error instanceof SendInProgress) {
+				return fail(409, { error: 'A send is already running. Wait a moment, then reload this page.' });
+			}
+			if (error instanceof HevyRefused && error.code === 'routine-limit-exceeded') {
+				return fail(409, { error: 'Hevy did not create the routine: your account has reached its routine limit (free Hevy accounts hold four routines). Your own routines were not changed. Follow the plan on this page, or free up space in Hevy.' });
+			}
+			if (error instanceof HevyRefused || error instanceof HevyUnavailable) {
+				return fail(502, { error: 'Hevy did not accept the request, so the Matchweek folder may be incomplete. Your own routines were not changed. Try again in a moment.' });
+			}
+			throw error;
+		}
+	}
+};

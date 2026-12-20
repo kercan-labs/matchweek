@@ -1,0 +1,270 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const MOCK = 'http://127.0.0.1:4174';
+const control = (path: string) => fetch(`${MOCK}/__control/${path}`).then((r) => r.json());
+
+// Every test uses its own account names, so tests do not depend on each other's leftovers.
+async function connectAs(page: Page, name: string) {
+	await control(`user?name=${name}`);
+	await page.goto('/');
+	await page.getByRole('link', { name: /connect hevy/i }).first().click();
+	await expect(page).toHaveURL(/\/app$/);
+	await expect(page.getByRole('heading', { name: 'Set up your week' })).toBeVisible();
+	await expect(page.getByText(`Connected as ${name}.`)).toBeAttached();
+}
+
+/** Step 1 of the setup: one more session, then set each field. */
+async function addEvent(page: Page, sport: string, day: string, time: string, minutes?: number) {
+	await page.getByRole('button', { name: '+ Add a match or practice' }).click();
+	const row = page.locator('fieldset.row-card').last();
+	await row.getByLabel('Sport').selectOption({ label: sport });
+	await row.getByLabel('Day').selectOption({ label: day });
+	await row.getByLabel('Starts').fill(time);
+	if (minutes) await row.getByLabel('Length (min)').fill(String(minutes));
+}
+
+/** Steps 2 and 3: accept the lifting days as offered and ask for the plan. */
+async function generate(page: Page) {
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+	await expect(page.getByRole('heading', { name: 'Your week', exact: true })).toBeVisible();
+}
+
+const dayCard = (page: Page, day: string) => page.locator('ol.plan > li').filter({ has: page.getByRole('heading', { name: day }) });
+
+test.beforeEach(async () => {
+	await control('reset');
+});
+
+test('demo shows a plan with one card per day and the reasons folded away', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+	await page.goto('/demo');
+	await expect(page.getByRole('heading', { name: 'Demo week' })).toBeVisible();
+	await expect(page.locator('ol.plan > li')).toHaveCount(7);
+	const wednesday = dayCard(page, 'Wednesday');
+	await expect(wednesday.getByText('lighter', { exact: true })).toBeVisible();
+	await expect(wednesday.getByText("Lighter: it's the day before your volleyball match.")).toBeVisible();
+	// Set details and the evidence stay closed until asked for.
+	await expect(wednesday.getByText(/left out/).first()).toBeHidden();
+	await wednesday.getByText('Why?').click();
+	await expect(wednesday.getByText(/left out/).first()).toBeVisible();
+	await page.getByRole('button', { name: 'Handball weekend' }).click();
+	await expect(page.getByText('Handball match').first()).toBeVisible();
+	expect(errors).toEqual([]);
+});
+
+test('signed-out visitors cannot open the app or write', async ({ page, request }) => {
+	await page.goto('/app');
+	await expect(page).toHaveURL(/\/$/);
+	const post = await request.post('/app/schedule', { data: {}, headers: { origin: 'http://localhost:4173' } });
+	expect(post.status()).toBe(401);
+	const cross = await request.post('/app/schedule', { data: {}, headers: { origin: 'https://evil.example' } });
+	expect(cross.status()).toBe(403);
+	const send = await request.post('/app?/send', { form: { routine: 'x|y' }, headers: { origin: 'http://localhost:4173' } });
+	expect((await control('writes')).length).toBe(0);
+	expect(await send.text()).not.toContain('Sent to Hevy');
+});
+
+test('the setup keeps exactly what was chosen, and it can be changed later', async ({ page }) => {
+	await connectAs(page, 'erin');
+	await addEvent(page, '5-a-side / futsal', 'Tuesday', '21:30', 60);
+	// Take a moment between fields, as a person would: nothing may reset the form meanwhile.
+	await page.waitForTimeout(1500);
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30', 120);
+	await page.waitForTimeout(1500);
+
+	const rows = page.locator('fieldset.row-card');
+	await expect(rows).toHaveCount(2);
+	await expect(rows.nth(0).getByLabel('Sport')).toHaveValue('fiveaside');
+	await expect(rows.nth(1).getByLabel('Sport')).toHaveValue('volleyball');
+	await expect(rows.nth(1).getByLabel('Day')).toHaveValue('3');
+	await expect(rows.nth(1).getByLabel('Starts')).toHaveValue('21:30');
+
+	// Step 2: the days Erin has been training are ticked for her; she adds a home day.
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	for (const day of ['Tuesday', 'Wednesday', 'Thursday']) await expect(page.getByRole('checkbox', { name: day })).toBeChecked();
+	await page.getByRole('checkbox', { name: 'Saturday' }).check();
+	await page.getByLabel('Saturday start time').fill('10:00');
+	await page.getByLabel('Saturday place').selectOption('home');
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await expect(page.getByText('Sat 10:00 Home')).toBeVisible();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+
+	await expect(dayCard(page, 'Tuesday').getByText('5-a-side / futsal match')).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText('21:30')).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText('Volleyball match')).toBeVisible();
+	// The barbell leg day never goes to the home day.
+	await expect(dayCard(page, 'Saturday').getByText('Legs')).toHaveCount(0);
+
+	// Coming back later: the saved week is there and every field can still be changed.
+	await page.reload();
+	await page.getByRole('button', { name: 'Edit my week' }).click();
+	const saved = page.locator('fieldset.row-card');
+	await expect(saved).toHaveCount(2);
+	await expect(saved.nth(1).getByLabel('Length (min)')).toHaveValue('120');
+	await saved.nth(1).getByLabel('Starts').fill('20:00');
+	await saved.nth(0).getByRole('button', { name: 'Remove' }).click();
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	await expect(page.getByLabel('Saturday place')).toHaveValue('home');
+	await page.getByRole('checkbox', { name: 'Saturday' }).uncheck();
+	await page.getByLabel('Tuesday start time').fill('06:30');
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+	await expect(dayCard(page, 'Thursday').getByText('20:00')).toBeVisible();
+	await expect(page.getByText('5-a-side / futsal match')).toHaveCount(0);
+	await expect(dayCard(page, 'Tuesday').getByText('06:30 · Gym')).toBeVisible();
+	await expect(dayCard(page, 'Saturday').getByText('Rest')).toBeVisible();
+	await expect(page.getByText('Plan updated from Hevy just now.')).toHaveCount(0);
+});
+
+test('connect, set up, see the plan, send it to Hevy with one confirmation, then disconnect and delete', async ({ page }) => {
+	await connectAs(page, 'alice');
+	await addEvent(page, '5-a-side / futsal', 'Tuesday', '21:30');
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30');
+	await generate(page);
+
+	const wednesday = dayCard(page, 'Wednesday');
+	await expect(wednesday.getByText('lighter', { exact: true })).toBeVisible();
+	await expect(wednesday.getByText("Lighter: it's the day before your volleyball match.")).toBeVisible();
+	await wednesday.getByText('Why?').click();
+	await expect(wednesday.getByText('Leg Press (Machine): left out (3 sets)')).toBeVisible();
+	await expect(dayCard(page, 'Tuesday').getByText('unchanged', { exact: true })).toBeVisible();
+
+	// Planning alone writes nothing to Hevy.
+	expect(await control('writes')).toEqual([]);
+	const originals = JSON.stringify(await control('routines'));
+
+	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(page.getByText('Sent to Hevy')).toBeVisible();
+
+	// The whole week is copied into the Matchweek folder, unchanged sessions included.
+	type W = { method: string; path: string; body: { routine: { title: string; folder_id?: number; exercises: { exercise_template_id: string; sets: { type: string }[] }[] } } };
+	let writes: W[] = await control('writes');
+	expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST /v1/routine_folders', 'POST /v1/routines', 'POST /v1/routines', 'POST /v1/routines']);
+	expect(writes.slice(1).map((w) => w.body.routine.title)).toEqual(['Wed · MD-1 · Legs (lighter)', 'Tue · MD · Push', 'Thu · MD · Pull']);
+	expect(writes.slice(1).every((w) => w.body.routine.folder_id === 1)).toBe(true);
+	const routine = writes[1].body.routine;
+	expect(routine.exercises.map((e) => e.exercise_template_id)).toEqual(['SQ', 'RDL']);
+	expect(routine.exercises[0].sets.map((s) => s.type)).toEqual(['warmup', 'normal', 'normal']);
+
+	// Regenerating re-reads Hevy; the copies are not planned as routines of their own.
+	await page.goto('/app');
+	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await expect(page.getByText('Plan updated from Hevy just now.')).toBeVisible();
+	await expect(dayCard(page, 'Wednesday').getByText('lighter', { exact: true })).toBeVisible();
+	await expect(dayCard(page, 'Friday').getByText('Rest')).toBeVisible();
+
+	// Sending again updates those three copies in place: no new routine, no duplicate.
+	await expect(page.getByText('Already in Hevy. Changed something? Send again.')).toBeVisible();
+	await page.getByRole('button', { name: 'Send again' }).click();
+	await expect(page.getByText('3 updated, no duplicates')).toBeVisible();
+	writes = await control('writes');
+	expect(writes.slice(4).map((w) => w.method)).toEqual(['PUT', 'PUT', 'PUT']);
+	const all: { id: string; folder_id: number | null }[] = await control('routines');
+	const copyIds = all.filter((r) => r.folder_id === 1).map((r) => r.id);
+	expect(copyIds).toHaveLength(3);
+	expect(writes.slice(4).map((w) => w.path.split('/').pop()).sort()).toEqual([...copyIds].sort());
+	// The athlete's own routines are exactly as they were.
+	expect(JSON.stringify(all.filter((r) => r.folder_id !== 1))).toBe(originals);
+
+	// A routine that was read wrong can be corrected from the setup.
+	await page.getByRole('button', { name: 'Edit my week' }).click();
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	await page.getByText('Your routines: gym or home').click();
+	await page.getByLabel('Leg load for Legs').selectOption('none');
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+	await expect(page.getByText('lighter', { exact: true })).toHaveCount(0);
+
+	await page.getByText('Account', { exact: true }).click();
+	await page.getByRole('button', { name: 'Disconnect & delete my data' }).click();
+	await page.getByRole('button', { name: 'Yes, delete everything' }).click();
+	await expect(page).toHaveURL(/\/\?deleted=1$/);
+	await page.goto('/app');
+	await expect(page).toHaveURL(/\/$/);
+	expect((await control('writes')).length).toBe(7);
+});
+
+test('a free Hevy account: what fits is copied, the rest is left to the originals, and nothing fails', async ({ page }) => {
+	await control('free?name=gina');
+	await connectAs(page, 'gina');
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30');
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+	await expect(page.getByText('If your Hevy plan holds only four routines, changed days are copied')).toBeVisible();
+
+	// Three routines of her own and room for one more: the lighter leg day gets it.
+	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(page.getByText('Not sent to Hevy.')).toHaveCount(0);
+	const summary = page.getByRole('status').filter({ hasText: 'Sent to Hevy' });
+	await expect(summary.getByRole('listitem')).toHaveText(['Wed · MD-1 · Legs (lighter)', 'Tuesday: Push', 'Thursday: Pull']);
+	await expect(summary.getByText('Use your own routine for these sessions')).toBeVisible();
+	const all: { title: string; folder_id: number | null }[] = await control('routines?name=gina');
+	expect(all.filter((r) => r.folder_id === 1).map((r) => r.title)).toEqual(['Wed · MD-1 · Legs (lighter)']);
+
+	// From now on the plan says so before sending, and a second send only updates that one copy.
+	await page.goto('/app');
+	await expect(page.getByText('Tuesday: use your own routine "Push" (unchanged)')).toBeVisible();
+	await expect(page.getByText('Thursday: use your own routine "Pull" (unchanged)')).toBeVisible();
+	await page.getByRole('button', { name: 'Send again' }).click();
+	await expect(page.getByText('1 updated, no duplicates')).toBeVisible();
+	const writes: { method: string; path: string }[] = await control('writes');
+	expect(writes.filter((w) => w.method === 'PUT')).toHaveLength(1);
+	expect((await control('routines?name=gina')).length).toBe(4);
+});
+
+test('a failed send is said plainly, at the top', async ({ page }) => {
+	await connectAs(page, 'frank');
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30');
+	await generate(page);
+	await control('failwrites');
+	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(page.getByRole('alert').getByText('Not sent to Hevy.')).toBeVisible();
+	await expect(page.getByText('Sent to Hevy', { exact: true })).toHaveCount(0);
+});
+
+test('one user never sees or changes another user\'s data', async ({ browser }) => {
+	const a = await browser.newContext();
+	const b = await browser.newContext();
+	const alice = await a.newPage();
+	const bob = await b.newPage();
+
+	await connectAs(alice, 'carol');
+	await addEvent(alice, 'Padel', 'Friday', '19:00');
+	await generate(alice);
+
+	await connectAs(bob, 'bob');
+	// Bob starts empty: Carol's week is not his.
+	await expect(bob.locator('fieldset.row-card')).toHaveCount(0);
+	await addEvent(bob, 'Basketball', 'Monday', '18:00');
+	await generate(bob);
+	await expect(bob.getByText('Bob secret legs').first()).toBeVisible();
+	await expect(alice.getByText('Bob secret legs')).toHaveCount(0);
+
+	await alice.reload();
+	await expect(alice.getByText('Padel match', { exact: true })).toBeVisible();
+	await expect(alice.getByText('Basketball match', { exact: true })).toHaveCount(0);
+	await expect(alice.getByText('Bob secret legs')).toHaveCount(0);
+
+	await bob.getByText('Account', { exact: true }).click();
+	await bob.getByRole('button', { name: 'Disconnect & delete my data' }).click();
+	await bob.getByRole('button', { name: 'Yes, delete everything' }).click();
+	await alice.reload();
+	await expect(alice.getByText('Connected as carol.')).toBeAttached();
+	await a.close();
+	await b.close();
+});
+
+test('a connection revoked in Hevy signs the user out and deletes their data', async ({ page }) => {
+	await connectAs(page, 'dave');
+	await generate(page);
+	await control('revoke');
+	// Regenerating has to talk to Hevy again, finds the connection gone and signs the user out.
+	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await expect(page).toHaveURL(/\/\?connect=expired$/);
+	await page.goto('/app');
+	await expect(page).toHaveURL(/\/$/);
+});

@@ -1,0 +1,108 @@
+import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
+import { getStore, limits } from '#lib/server/context.ts';
+import { SESSION_COOKIE } from '#lib/server/cookies.ts';
+import { env, isSecureOrigin } from '#lib/server/env.ts';
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+const text = (status: number, body: string) =>
+	new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+
+function clientKey(event: Parameters<Handle>[0]['event']): string {
+	try {
+		const address = event.getClientAddress();
+		// One IPv6 customer holds a whole /64, so that is the unit to limit.
+		return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
+	} catch {
+		return 'unknown';
+	}
+}
+
+let lastPurge = 0;
+function purgeOccasionally(): void {
+	const now = Date.now();
+	if (now - lastPurge < 60 * 60 * 1000) return;
+	lastPurge = now;
+	getStore().purge(now);
+}
+
+/** Fail at start-up, not on the first visitor, if the configuration is incomplete. */
+export const init = (): void => {
+	env();
+};
+
+export const handle: Handle = async ({ event, resolve }) => {
+	const { request, url } = event;
+	const safe = SAFE_METHODS.has(request.method);
+
+	// CSRF: every state-changing request must come from this origin, whatever its content type.
+	if (!safe && request.headers.get('origin') !== env().APP_ORIGIN) {
+		return text(403, 'Cross-site request refused.');
+	}
+
+	const bucket = url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
+	if (!bucket.take(clientKey(event))) {
+		return text(429, 'Too many requests. Please wait a few minutes and try again.');
+	}
+
+	purgeOccasionally();
+
+	const sessionId = event.cookies.get(SESSION_COOKIE());
+	if (sessionId) {
+		const user = getStore().userForSession(sessionId);
+		if (user) {
+			event.locals.user = user;
+			event.locals.sessionId = sessionId;
+		}
+	}
+
+	const response = await resolve(event);
+
+	const h = response.headers;
+	h.set('X-Content-Type-Options', 'nosniff');
+	// same-origin, not no-referrer: with no-referrer browsers send `Origin: null` on form posts,
+	// which the CSRF check rightly refuses. Nothing is sent to other sites either way.
+	h.set('Referrer-Policy', 'same-origin');
+	h.set('X-Frame-Options', 'DENY');
+	h.set('Cross-Origin-Opener-Policy', 'same-origin');
+	h.set('Cross-Origin-Resource-Policy', 'same-origin');
+	h.set(
+		'Permissions-Policy',
+		'accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), browsing-topics=()'
+	);
+	if (isSecureOrigin()) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app')) {
+		h.set('Cache-Control', 'no-store');
+	}
+	return response;
+};
+
+export const handleError: HandleServerError = (input) => {
+	const { error, event } = input;
+	const status =
+		typeof error === 'object' && error !== null && 'status' in error && typeof error.status === 'number'
+			? error.status
+			: 500;
+	// Log the route and error class only: no query string, cookies, headers or user data.
+	const name = error instanceof Error ? error.name : input.kind;
+	const detail = error instanceof Error ? error.message : '';
+	console.error(
+		JSON.stringify({
+			level: 'error',
+			status,
+			route: event.route.id,
+			method: event.request.method,
+			name,
+			detail: redact(detail)
+		})
+	);
+	return { message: status === 404 ? 'Page not found.' : 'Something went wrong on our side. Please try again.' };
+};
+
+/** Strips anything that looks like a credential before a message reaches the log. */
+export function redact(message: string): string {
+	return message
+		.replace(/(Bearer\s+)[\w.~+/=-]+/gi, '$1[redacted]')
+		.replace(/((?:code|state|token|secret|refresh_token|access_token|client_secret)=)[^&\s"']+/gi, '$1[redacted]')
+		.slice(0, 300);
+}

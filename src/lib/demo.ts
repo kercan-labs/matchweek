@@ -1,0 +1,157 @@
+import type { PastSession } from './lookback';
+import type { Schedule } from './schedule';
+import type { HevyRoutine } from './week';
+
+/**
+ * Demo data. Synthetic, written for this page: nobody's Hevy account.
+ * One set of routines, named after the days they are usually done on, and a few
+ * sample athletes whose sport weeks can be switched between.
+ */
+
+type Kind = 'warmup' | 'normal' | 'failure';
+const sets = (working: number, weight_kg: number | null, warmup = 0, last: Kind = 'normal') => [
+	...Array.from({ length: warmup }, () => ({ type: 'warmup' as const, weight_kg: weight_kg && weight_kg / 2, reps: 8 })),
+	...Array.from({ length: working }, (_, i) => ({ type: i === working - 1 ? last : ('normal' as const), weight_kg, reps: 8 }))
+];
+const ex = (title: string, id: string, s: ReturnType<typeof sets>) => ({ title, exercise_template_id: id, rest_seconds: 120, sets: s });
+
+export const DEMO_MUSCLES: Record<string, string> = {
+	BENCH: 'chest', OHP: 'shoulders', INCLINE: 'chest', LATERAL: 'shoulders', PUSHDOWN: 'triceps',
+	PULLUP: 'lats', ROW: 'upper_back', FACEPULL: 'shoulders', CURL: 'biceps',
+	SQUAT: 'quadriceps', RDL: 'hamstrings', LEGPRESS: 'quadriceps', BOXJUMP: 'quadriceps', CALF: 'calves',
+	SPLIT: 'quadriceps', PUSHUP: 'chest', DBROW: 'upper_back', BRIDGE: 'glutes', BIRDDOG: 'glutes', PLANK: 'abdominals'
+};
+
+export const DEMO_ROUTINES: HevyRoutine[] = [
+	{
+		id: 'demo-push',
+		title: 'Tue · Push',
+		exercises: [
+			ex('Bench Press (Barbell)', 'BENCH', sets(4, 70, 2)),
+			ex('Overhead Press (Dumbbell)', 'OHP', sets(3, 20)),
+			ex('Incline Bench Press (Dumbbell)', 'INCLINE', sets(3, 24)),
+			ex('Triceps Pushdown', 'PUSHDOWN', sets(3, 25))
+		]
+	},
+	{
+		id: 'demo-legs',
+		title: 'Wed · Legs',
+		exercises: [
+			ex('Squat (Barbell)', 'SQUAT', sets(4, 90, 2)),
+			ex('Romanian Deadlift (Barbell)', 'RDL', sets(3, 80)),
+			ex('Leg Press (Machine)', 'LEGPRESS', sets(3, 160, 0, 'failure')),
+			ex('Box Jump', 'BOXJUMP', sets(3, null)),
+			ex('Standing Calf Raise', 'CALF', sets(3, 60))
+		]
+	},
+	{
+		id: 'demo-pull',
+		title: 'Thu · Pull',
+		exercises: [
+			ex('Pull Up', 'PULLUP', sets(4, null)),
+			ex('Bent Over Row (Barbell)', 'ROW', sets(4, 60, 1)),
+			ex('Face Pull', 'FACEPULL', sets(3, 20)),
+			ex('Bicep Curl (Dumbbell)', 'CURL', sets(3, 12))
+		]
+	},
+	{
+		id: 'demo-full',
+		title: 'Fri · Full Body at Home',
+		exercises: [
+			ex('Bulgarian Split Squat (Dumbbell)', 'SPLIT', sets(3, 12)),
+			ex('Push Up', 'PUSHUP', sets(4, null)),
+			ex('Dumbbell Row', 'DBROW', sets(4, 12)),
+			ex('Single Leg Romanian Deadlift (Dumbbell)', 'RDL', sets(3, 12))
+		]
+	},
+	{
+		id: 'demo-core',
+		title: 'Sat · Arms + Core',
+		exercises: [
+			ex('Bicep Curl (Dumbbell)', 'CURL', sets(4, 12)),
+			ex('Triceps Pushdown', 'PUSHDOWN', sets(4, 25)),
+			ex('Single Leg Glute Bridge', 'BRIDGE', sets(3, null)),
+			ex('Bird Dog', 'BIRDDOG', sets(2, null)),
+			ex('Plank', 'PLANK', sets(3, null))
+		]
+	}
+];
+
+const week = (events: Schedule['events']): Schedule => ({
+	events,
+	slots: [1, 2, 3, 4, 5].map((weekday) => ({
+		id: `d${weekday}`,
+		weekday: weekday as 1 | 2 | 3 | 4 | 5,
+		startMinute: 7 * 60,
+		place: weekday <= 3 ? ('gym' as const) : ('home' as const)
+	})),
+	routineIds: [],
+	overrides: {},
+	timeZone: 'UTC',
+	ready: true
+});
+
+/** Sample athletes: the same gym programme around different sports. */
+export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule: Schedule }[] = [
+	{
+		id: 'two-matches',
+		label: 'Two match nights',
+		about: '5-a-side on Tuesday night and volleyball on Thursday night.',
+		schedule: week([
+			{ id: 'fives', sport: 'fiveaside', kind: 'match', weekday: 1, startMinute: 21 * 60 + 30 },
+			{ id: 'volley', sport: 'volleyball', kind: 'match', weekday: 3, startMinute: 21 * 60 + 30 }
+		])
+	},
+	{
+		id: 'runner',
+		label: 'Sunday half marathon',
+		about: 'Intervals on Wednesday evening and a one-off half marathon this Sunday, marked as the big one.',
+		schedule: week([
+			{ id: 'intervals', sport: 'running', kind: 'practice', weekday: 2, startMinute: 18 * 60 + 30, durationMinutes: 50 },
+			{ id: 'race', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, durationMinutes: 110, date: '2027-01-10', key: true }
+		])
+	},
+	{
+		id: 'handball',
+		label: 'Handball weekend',
+		about: 'Handball practice on Tuesday and Thursday, match on Saturday afternoon.',
+		schedule: week([
+			{ id: 'hp1', sport: 'handball', kind: 'practice', weekday: 1, startMinute: 19 * 60 },
+			{ id: 'hp2', sport: 'handball', kind: 'practice', weekday: 3, startMinute: 19 * 60 },
+			{ id: 'hm', sport: 'handball', kind: 'match', weekday: 5, startMinute: 16 * 60 }
+		])
+	},
+	{
+		id: 'grappler',
+		label: 'Fight on Saturday',
+		about: 'BJJ sparring on Monday and Wednesday, a competition on Saturday.',
+		schedule: week([
+			{ id: 'roll1', sport: 'grappling', kind: 'practice', weekday: 0, startMinute: 19 * 60 + 30 },
+			{ id: 'roll2', sport: 'grappling', kind: 'practice', weekday: 2, startMinute: 19 * 60 + 30 },
+			{ id: 'comp', sport: 'grappling', kind: 'match', weekday: 5, startMinute: 11 * 60 }
+		])
+	}
+];
+
+export const DEMO_SCHEDULE: Schedule = DEMO_ATHLETES[0].schedule;
+
+/** A fixed "today" for the demo, so it reads the same on every visit: Monday 4 January 2027, 06:00 UTC. */
+export const DEMO_NOW = Date.UTC(2027, 0, 4, 6, 0);
+
+/**
+ * Six made-up weeks of workouts before the demo's today: the leg day skipped in two of them
+ * and done on Wednesday, the day before a match, in the rest.
+ */
+export const DEMO_SESSIONS: PastSession[] = Array.from({ length: 6 }, (_, w) => {
+	const monday = DEMO_NOW - (w + 1) * 7 * 86_400_000 + 3_600_000;
+	const at = (day: number, legSets: number, upperSets: number, routineId: string, legFailureSets = 0): PastSession => ({
+		start: monday + day * 86_400_000,
+		end: monday + day * 86_400_000 + 3_600_000,
+		legSets,
+		legFailureSets,
+		upperSets,
+		routineId
+	});
+	const legDay = w === 1 || w === 4 ? [] : [at(2, 10, 0, 'demo-legs', 1)];
+	return [at(1, 0, 13, 'demo-push'), ...legDay, at(3, 0, 14, 'demo-pull'), at(4, 4, 8, 'demo-full'), at(5, 0, 11, 'demo-core')];
+}).flat();
