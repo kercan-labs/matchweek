@@ -1,5 +1,6 @@
 import type { Finding, LiftSlot, RuleId, SportEvent, TrimAction } from './engine/types';
 import { eventLabel, profileOf } from './engine/sports';
+import { dayGap } from './engine/time';
 import { SPORT_LABEL } from './schedule';
 
 /** The sport's name as it reads in a sentence. "Other sport" has no name to use. */
@@ -10,18 +11,20 @@ const sportName = (event: SportEvent) =>
 
 /**
  * Where a lifting day sits relative to a competition, in the words of the sport:
- * "MD-1" and "MD+1" for match sports, "race day -2" or "fight day +1" elsewhere.
+ * "MD-1" and "MD+1" for match sports, "race day -2" or "comp day +1" elsewhere.
  */
-export function matchDayLabel(slot: LiftSlot, event: SportEvent, direction: 'before' | 'after'): string {
-	const days =
-		direction === 'before'
-			? (((event.weekday - slot.weekday) % 7) + 7) % 7
-			: (((slot.weekday - event.weekday) % 7) + 7) % 7;
+/** Hours as people say them: "19 h", and from three days on "5 days". */
+const span = (hours: number): string => (hours >= 72 ? `${Math.round(hours / 24)} days` : `${hours} h`);
+
+export function matchDayLabel(slot: Pick<LiftSlot, 'weekday'>, event: SportEvent, direction: 'before' | 'after'): string {
+	const days = dayGap(slot, event, direction) ?? 0;
 	const word = profileOf(event).dayWord;
 	if (days === 0) return word;
 	const sign = direction === 'before' ? '-' : '+';
 	return word === 'MD' ? `MD${sign}${days}` : `${word} ${sign}${days}`;
 }
+
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export interface Described {
 	rule: RuleId;
@@ -36,7 +39,7 @@ export function shortCause(finding: Finding, slot: LiftSlot, events: readonly Sp
 	const event = events.find((e) => e.id === finding.eventId);
 	const what = event ? eventLabel(event, event.kind).toLowerCase() : 'sport';
 	const h = finding.hours ?? 0;
-	const daysBefore = event ? (((event.weekday - slot.weekday) % 7) + 7) % 7 : 0;
+	const daysBefore = event ? (dayGap(slot, event, 'before') ?? 0) : 0;
 	const before = daysBefore === 0 ? `your ${what} is ${h} h later the same day` : daysBefore === 1 ? `it's the day before your ${what}` : `your ${what} is ${daysBefore} days away`;
 	switch (finding.code) {
 		case 'hard-legs-before-match':
@@ -48,9 +51,14 @@ export function shortCause(finding: Finding, slot: LiftSlot, events: readonly Sp
 		case 'high-upper-on-event-day':
 		case 'hard-legs-before-practice':
 		case 'heavy-trunk-before-event':
+		case 'hard-upper-same-day':
+		case 'light-upper-too-close':
+		case 'hard-upper-before-match':
 			return before;
+		case 'legs-right-after-race':
 		case 'hard-legs-after-match':
-			return `your ${what} ended ${h} h earlier`;
+		case 'hard-upper-after-match':
+			return `your ${what} ended ${span(h ?? 0)} earlier`;
 		case 'gym-jumps-in-court-week':
 			return 'your sport already has a lot of jumping this week';
 		case 'no-leg-session-in-week':
@@ -103,16 +111,22 @@ export function describeFinding(finding: Finding, slot: LiftSlot, events: readon
 			return {
 				...base,
 				headline: `Hard legs ${h} h before ${what}`,
-				detail: `A training session is more forgiving than a competition, but the legs can still feel heavy inside ${w} h.`
+				detail: `A training session is more forgiving than a competition: a moderate leg session (fewer than 8 sets, none to failure) may come before it. A bigger one inside ${w} h is cut to that.`
 			};
 		case 'hard-legs-after-match':
 			return {
 				...base,
-				headline: `Hard legs ${h} h after your ${what} (${after})`,
+				headline: `Hard legs ${span(h ?? 0)} after your ${what} (${after})`,
 				detail:
 					finding.severity === 'conflict'
-						? `After ${sport || 'it'} the legs get ${w} h before hard lower-body work.`
-						: `Allowed, but ${w} h is the more comfortable gap after ${sport || 'it'}.`
+						? `After ${sport || 'it'} the legs get ${span(w ?? 0)} before hard lower-body work.`
+						: `Until ${span(w ?? 0)} after ${sport || 'it'} only a moderate leg session fits: fewer than 8 sets, none to failure.`
+			};
+		case 'legs-right-after-race':
+			return {
+				...base,
+				headline: `Leg work ${span(h ?? 0)} after your ${what} (${after})`,
+				detail: `For the first ${span(w ?? 0)} after a race this long, strength and jump are still clearly down. No leg work is planned in that time, not even a short session: the leg exercises are left out.`
 			};
 		case 'gym-jumps-in-court-week':
 			return {
@@ -129,8 +143,32 @@ export function describeFinding(finding: Finding, slot: LiftSlot, events: readon
 		case 'high-upper-on-event-day':
 			return {
 				...base,
-				headline: `A big upper-body session ${h} h before your ${what}`,
-				detail: 'This sport loads the shoulders and upper body heavily. The rule applies the leg findings to the upper body and has not been tested directly; another day is the safer choice.'
+				headline: `A big upper-body session ${h} h before ${what}`,
+				detail: 'This sport loads the shoulders and upper body heavily, and a hard session of it will find them tired. Not tested directly for a training session; said so you know.'
+			};
+		case 'hard-upper-same-day':
+			return {
+				...base,
+				headline: (h ?? 0) < (w ?? 0) ? `A full upper-body session ${h} h before your ${what}` : `A big upper-body session on the day of your ${what}`,
+				detail: `${cap(sport) || 'This sport'} loads the shoulders and arms heavily. On the day itself a full upper-body session fits only when it ends at least ${w} h before you start and stays under 12 pressing and pulling sets. Otherwise it is cut to a short one: a few sets, none to failure. In the studies a session like that changed nothing measurable.`
+			};
+		case 'light-upper-too-close':
+			return {
+				...base,
+				headline: `Upper body only ${h} h before your ${what}`,
+				detail: `Even a short upper-body session should end at least ${w} h before you start.`
+			};
+		case 'hard-upper-before-match':
+			return {
+				...base,
+				headline: `Upper-body sets to failure ${h} h before your ${what} (${before})`,
+				detail: `Pressing and pulling taken to failure are kept ${w} h away. Stopped two or three reps short, the same session is fine: the upper body recovers faster than the legs.`
+			};
+		case 'hard-upper-after-match':
+			return {
+				...base,
+				headline: `A full upper-body session ${h} h after your ${what} (${after})`,
+				detail: `Shoulder strength is still down after ${sport || 'it'} for about ${w} h in the studies. Allowed, with nothing taken to failure; a later day is the more comfortable choice.`
 			};
 		case 'heavy-trunk-before-event':
 			return {
@@ -150,11 +188,16 @@ export function describeFinding(finding: Finding, slot: LiftSlot, events: readon
 export function describeTrim(trim: TrimAction): string {
 	switch (trim.kind) {
 		case 'cap-leg-sets':
-			return `Cut leg work to ${trim.to} working sets in total. Keep the weight on the bar.`;
+			if (trim.to <= 0) return `Leave every leg exercise${trim.calves ? ', calf work included,' : ''} out of this session.`;
+			return `Cut leg work${trim.calves ? ', calves included,' : ''} to ${trim.to} working sets in total. Keep the weight on the bar.`;
+		case 'cap-upper-sets':
+			return `Cut pressing, pulling and arm work to ${trim.to} working sets in total, none to failure. Keep the weight. Cuff and shoulder-blade work stays.${trim.pullFirst ? ' Pulling and curling go first: your grip is needed later today.' : ''}`;
+		case 'no-upper-failure':
+			return 'Stop every upper-body set 2–3 reps short of failure. No set is taken out.';
 		case 'no-failure-sets':
 			return 'Stop every leg set 2–3 reps short of failure.';
 		case 'drop-jump-sets':
-			return 'Leave the jump and plyometric sets out this week.';
+			return 'Leave the jump and plyometric sets out of this session.';
 		case 'halve-overhead-sets':
 			return 'Halve the overhead pressing sets (preference).';
 		case 'lighter-week':

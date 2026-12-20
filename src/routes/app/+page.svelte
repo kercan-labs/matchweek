@@ -64,6 +64,8 @@
 	const inHevy = $derived(writes.length > 0 && writes.every((s) => s.action === 'update'));
 	const updating = $derived(sends.some((s) => s.action === 'update'));
 	const kept = $derived(sends.filter((s) => s.action === 'keep'));
+	/** The week the visitor asked for in the address, if any. */
+	const asked = $derived(data.asked);
 </script>
 
 <svelte:head><title>Your week · Matchweek</title></svelte:head>
@@ -88,11 +90,19 @@
 		<p class="muted">Loading…</p>
 	{/if}
 {:else}
-	<h1>Your week</h1>
-	{#if week.range}<p class="muted range">{week.range}</p>{/if}
+	<h1>{week.next ? 'Next week' : 'Your week'}</h1>
+	{#if week.range}
+		<p class="muted range">
+			{week.range}{#if week.next && !asked} · this week's lifting is done, so this is the week ahead{/if}
+		</p>
+	{/if}
 	<div class="toolbar">
 		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>Edit my week</button>
-		<form method="POST" action="/app/refresh"><button class="secondary" type="submit">Regenerate</button></form>
+		<form method="POST" action="/app/refresh">
+			{#if asked}<input type="hidden" name="week" value={asked} />{/if}
+			<button class="secondary" type="submit">Regenerate</button>
+		</form>
+		<a class="button secondary" href={week.next ? '/app?week=this' : '/app?week=next'}>{week.next ? 'Show this week' : 'Plan next week'}</a>
 	</div>
 
 	{#if form && 'error' in form && form.error}
@@ -100,13 +110,14 @@
 	{:else if form && 'done' in form && form.done}
 		<div class="banner" role="status">
 			{#if form.sent.length}
-				<p><strong>Sent to Hevy</strong>, in your "Matchweek" folder{form.updated ? ` (${form.updated} updated, no duplicates)` : ''}:</p>
+				<p><strong>{form.own.length ? `${form.sent.length} of ${form.sent.length + form.own.length} sessions sent to Hevy` : 'Sent to Hevy'}</strong>, in your "Matchweek" folder{form.updated ? ` (${form.updated} updated, no duplicates)` : ''}:</p>
 				<ul>{#each form.sent as title (title)}<li>{title}</li>{/each}</ul>
 			{:else}
 				<p><strong>Nothing needed copying.</strong></p>
 			{/if}
 			{#if form.own.length}
-				<p>Use your own routine for {form.own.length === 1 ? 'this session' : 'these sessions'} (Hevy's free plan holds four routines, so only changed sessions are copied):</p>
+				<p><strong>Not copied: {form.own.length === 1 ? 'do this one' : 'do these'} from your own routines.</strong></p>
+				<p>Hevy's free plan holds four routines, so there was no room to copy {form.own.length === 1 ? 'it' : 'them'}. Where a line says "with the changes shown in the plan", open "Why?" on that day's card for the sets to do.</p>
 				<ul>{#each form.own as line (line)}<li>{line}</li>{/each}</ul>
 			{/if}
 			<p>Your own routines were not touched.{form.sent.length ? ' Pull down in Hevy to refresh.' : ''}</p>
@@ -124,7 +135,7 @@
 		{:else if week.changes === 0}
 			Your week fits as it is. Nothing to change.
 		{:else}
-			{week.changes} change{week.changes === 1 ? '' : 's'} this week. {empty ? `${empty} lifting day${empty === 1 ? ' has' : 's have'} no routine yet.` : 'The rest stays as you planned it.'}
+			{week.changes} change{week.changes === 1 ? '' : 's'} {week.next ? 'next' : 'this'} week. {empty ? `${empty} lifting day${empty === 1 ? ' has' : 's have'} no routine yet.` : 'The rest stays as you planned it.'}
 		{/if}
 	</p>
 	{#if data.fresh}<p class="banner" role="status">Plan updated from Hevy just now.</p>{/if}
@@ -136,18 +147,19 @@
 	{:else if week.load.suggestLighter}
 		<p class="banner">
 			<strong>Suggested: a lighter week.</strong> {week.load.suggestLighter.text}
-			<button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: Date.now() + 7 * 86_400_000 })}>Make this a lighter week</button>
+			<button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: week.until })}>Make this a lighter week</button>
 		</p>
 	{/if}
 
 	<PlanView {week} onfix={() => { startStep = 2; editing = true; }} />
 
 	{#if !week.load.lighterOn && !week.load.suggestLighter && week.lifts > 0}
-		<p><button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: Date.now() + 7 * 86_400_000 })}>Make this a lighter week (deload)</button></p>
+		<p><button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: week.until })}>Make this a lighter week (deload)</button></p>
 	{/if}
 
 	{#if sends.length && week.problems.length === 0}
 		<form method="POST" action="?/send" class="send">
+			<input type="hidden" name="week" value={week.next ? 'next' : 'this'} />
 			<p><strong>{writes.length === 0 ? 'Your Hevy account is full' : inHevy ? 'Already in Hevy. Changed something? Send again.' : updating ? 'Update your week in Hevy' : 'Send your week to Hevy'}</strong></p>
 			{#if week.limited}
 				<p>
@@ -167,8 +179,11 @@
 					</li>
 				{/each}
 			</ul>
-			<p>Copies your week into a "Matchweek" folder in Hevy{updating ? ', replacing the copies already there' : ''}. Train from that folder. Your own routines are never changed.</p>
-			<p class="muted">MD = match day · MD-1 = day before · MD+1 = day after</p>
+			{#if kept.length && writes.length}
+				<p>The sessions with a new name above are copied into a "Matchweek" folder in Hevy{updating ? ', replacing the copies already there' : ''}: train those from that folder, and the others from your own routines. Your own routines are never changed.</p>
+			{:else if writes.length}
+				<p>Copies your week into a "Matchweek" folder in Hevy{updating ? ', replacing the copies already there' : ''}. Train from that folder. Your own routines are never changed.</p>
+			{/if}
 			{#if inHevy}<p class="muted">To change an exercise, edit your own routine and send again.</p>{/if}
 			{#if week.leftover}<p class="muted">{week.leftover === 1 ? 'One copy' : `${week.leftover} copies`} from an earlier week will be marked "Old".</p>{/if}
 			{#if week.mayNotFit}<p class="muted">If your Hevy plan holds only four routines, changed days are copied and you use your own routines for the rest.</p>{/if}

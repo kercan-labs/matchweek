@@ -1,10 +1,11 @@
 <script lang="ts">
-	import { RULES, SOURCES } from '../evidence/data';
+	import { SOURCES } from '../evidence/data';
+	import { ruleFor } from '../evidence/bySport';
 	import type { RuleId } from '../engine/types';
 
-	let { rule }: { rule: RuleId } = $props();
+	let { rule, sports = [] }: { rule: RuleId; /** The athlete's sports: a rule that covers several sports shows only their part. */ sports?: readonly string[] } = $props();
 
-	const info = $derived(rule === 'P1' ? undefined : RULES[rule as keyof typeof RULES]);
+	const info = $derived(rule === 'P1' ? undefined : ruleFor(rule, sports));
 </script>
 
 {#if info}
@@ -18,6 +19,7 @@
 			<p class="muted"><strong>Evidence:</strong> {info.strength}.</p>
 			<p class="muted"><strong>Who was studied:</strong> {info.caveat}</p>
 			<p class="muted">Hour thresholds are this app's conservative rounding of these findings, not numbers the papers prescribe.</p>
+			{#if info.narrowed}<p class="muted">Shown for your sports only. <a href="/evidence">The whole rule and every source</a>.</p>{/if}
 			<ul class="sources">
 				{#each info.sources as key (key)}
 					{const source = $derived(SOURCES[key])}

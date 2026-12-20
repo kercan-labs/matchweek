@@ -88,7 +88,7 @@ describe('sending the week to Hevy', () => {
 		const result = await acc.sendAll();
 
 		// The changed session is written first, so it is the one that is there if the account fills up.
-		expect(result.created).toEqual(['Wed · MD-1 · Lower (lighter)', 'Tue · MD · Upper A', 'Thu · MD · Upper B']);
+		expect(result.created).toEqual(['Wed · MD+1 / MD-1 · Lower (lighter)', 'Thu · MD · Upper B (lighter)', 'Tue · MD · Upper A']);
 		expect(acc.writes.every((w) => w.method === 'POST' && w.folder === 7)).toBe(true);
 		expect(acc.originals()).toBe(before);
 	});
@@ -153,7 +153,7 @@ describe('sending the week to Hevy', () => {
 	it("leaves the user's own routine alone in the Matchweek folder, even when it is named exactly like a copy", async () => {
 		const acc = account();
 		await acc.sendAll();
-		for (const [id, title] of [['mine', 'My own leg day'], ['mine2', 'Wed · MD-1 · Lower (lighter)'], ['mine3', 'Old · Legs'], ['mine4', 'Fri · Legs']]) {
+		for (const [id, title] of [['mine', 'My own leg day'], ['mine2', 'Wed · MD+1 / MD-1 · Lower (lighter)'], ['mine3', 'Old · Legs'], ['mine4', 'Fri · Legs']]) {
 			acc.add({ ...lower(id, title), folder_id: 7 } as Routine);
 		}
 		const mine = () => JSON.stringify(acc.all().filter((r) => r.id.startsWith('mine')));
@@ -218,10 +218,11 @@ describe('sending the week to Hevy', () => {
 			const acc = account(undefined, 4);
 			const before = acc.originals();
 			const first = await acc.sendAll();
-			expect(first.created).toEqual(['Wed · MD-1 · Lower (lighter)']);
+			expect(first.created).toEqual(['Wed · MD+1 / MD-1 · Lower (lighter)']);
 			expect(first.kept).toBe(2);
 			// The summary names what was sent and what is left to the athlete's own routines.
-			expect(first.own).toEqual(['Tuesday: Sal · Upper A', 'Thursday: Per · Upper B']);
+			// Two sessions changed and one place is free: the second keeps its changes on the page, and the summary says so.
+			expect(first.own).toEqual(['Thursday: Per · Upper B (with the changes shown in the plan)', 'Tuesday: Sal · Upper A']);
 			expect(acc.originals()).toBe(before);
 
 			// From then on the limit is known ahead: the plan says what will be written and what will not.
@@ -272,7 +273,7 @@ describe('sending the week to Hevy', () => {
 			const view = await acc.sender.preview(acc.user);
 			expect(view.sends.map((s) => s.action)).toEqual(['keep', 'update', 'keep']);
 			await acc.sendAll();
-			expect(acc.copies().map((c) => c.title)).toEqual(['Wed · MD-1 · Lower (lighter)']);
+			expect(acc.copies().map((c) => c.title)).toEqual(['Wed · MD+1 / MD-1 · Lower (lighter)']);
 		});
 
 		it('when the limit hits a changed session, it takes the copy of an unchanged one in the same send', async () => {
@@ -283,9 +284,9 @@ describe('sending the week to Hevy', () => {
 			acc.setWeek({ ...schedule(twoMatches, [1, 2, 3]), routineIds: ['a', 'b', 'c'], ready: true });
 			const before = acc.originals();
 			const result = await acc.sendAll();
-			expect(result).toMatchObject({ created: [], updated: ['Wed · MD-1 · Lower (lighter)'], kept: 2 });
-			expect(result.own).toEqual(['Tuesday: Sal · Upper A', 'Thursday: Per · Upper B']);
-			expect(acc.copies().map((c) => c.title)).toEqual(['Wed · MD-1 · Lower (lighter)']);
+			expect(result).toMatchObject({ created: [], updated: ['Wed · MD+1 / MD-1 · Lower (lighter)'], kept: 2 });
+			expect(result.own).toEqual(['Tuesday: Sal · Upper A', 'Thursday: Per · Upper B (with the changes shown in the plan)']);
+			expect(acc.copies().map((c) => c.title)).toEqual(['Wed · MD+1 / MD-1 · Lower (lighter)']);
 			expect(acc.originals()).toBe(before);
 			expect((await acc.sender.preview(acc.user)).sends.map((s) => s.action)).toEqual(['keep', 'update', 'keep']);
 		});

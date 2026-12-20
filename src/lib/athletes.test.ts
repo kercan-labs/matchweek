@@ -1,0 +1,95 @@
+import { describe, expect, it } from 'vitest';
+import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS } from './demo';
+import type { Schedule } from './schedule';
+import { buildWeek, type Week } from './week';
+
+/**
+ * Whole weeks for realistic athletes, with the sample routines: the cases an independent review
+ * found wrong. Synthetic data.
+ */
+const build = (schedule: Schedule) => buildWeek({ routines: DEMO_ROUTINES, muscles: DEMO_MUSCLES, schedule, sessions: DEMO_SESSIONS, now: DEMO_NOW });
+const base = DEMO_ATHLETES[0].schedule;
+const withEvents = (events: Schedule['events']): Schedule => ({ ...base, events });
+const card = (w: Week, title: string) => w.days.find((d) => d.lift?.title === title)!.lift!;
+const day = (w: Week, title: string) => w.days.find((d) => d.lift?.title === title)!.name;
+const demo = (id: string) => build(DEMO_ATHLETES.find((a) => a.id === id)!.schedule);
+
+describe('a swimmer with a meet on Saturday morning', () => {
+	const w = build(withEvents([{ id: 'meet', sport: 'swimming', kind: 'match', weekday: 5, startMinute: 10 * 60 }]));
+
+	it('has no hard leg work the day before, whatever the routine is called', () => {
+		// Friday's full-body session has six leg sets: hard by the app's own measure, so it is cut or moved.
+		const friday = w.days[4].lift;
+		if (friday) expect(friday.load).toMatch(/^(4 leg sets|\d+ upper|No leg)/);
+	});
+
+	it('never gets the leg day on the race morning or the day before', () => {
+		expect(w.problems).toEqual([]);
+		expect(['Friday', 'Saturday']).not.toContain(day(w, 'Legs'));
+		expect(card(w, 'Legs').trimmed).toBeUndefined();
+	});
+
+	it('cuts the arm session that ends two hours before the race to a short one, and says it is still too close', () => {
+		const saturday = w.days[5].lift!;
+		expect(saturday.title).toBe('Arms + Core');
+		expect(saturday.badge).toBe('lighter');
+		expect(saturday.stillTooClose).toBe(true);
+		expect(saturday.notes.map((n) => n.headline)).toEqual(['Upper body only 2 h before your swimming race']);
+	});
+
+	it('leaves the same session alone when the race is in the evening', () => {
+		const evening = build(withEvents([{ id: 'meet', sport: 'swimming', kind: 'match', weekday: 5, startMinute: 18 * 60 }]));
+		expect(evening.days[5].lift!.badge).toBe('unchanged');
+		expect(['Friday', 'Saturday']).not.toContain(day(evening, 'Legs'));
+	});
+});
+
+describe('a grappler on competition morning', () => {
+	const w = demo('grappler');
+
+	it('gives up the pulling and curling first, not the pressing', () => {
+		const changed = card(w, 'Arms + Core').trimmed!.changes.map((c) => c.title);
+		expect(changed).toContain('Bicep Curl (Dumbbell)');
+		expect(changed).not.toContain('Triceps Pushdown');
+	});
+
+	it('cuts the leg day before sparring only as far as a moderate session', () => {
+		// A moderate session keeps its jumps; only a cut to a short one takes them out.
+		expect(card(w, 'Legs').load).toBe('7 leg sets · 3 jump sets');
+		expect(card(w, 'Legs').trimmed!.steps.join(' ')).toContain('7 working sets');
+	});
+});
+
+describe('the numbers on a card', () => {
+	it('are the numbers of the routine that is sent', () => {
+		for (const athlete of DEMO_ATHLETES) {
+			const w = build(athlete.schedule);
+			for (const d of w.days) {
+				if (!d.lift?.trimmed) continue;
+				const legs = d.lift.load.match(/^(\d+) leg sets/);
+				if (!legs) continue;
+				// Every leg exercise left in the card's own list of changes keeps at least two sets.
+				const kept = d.lift.trimmed.changes.filter((c) => c.after > 0);
+				for (const c of kept) expect(c.after, `${athlete.id} ${d.name} ${c.title}`).toBeGreaterThanOrEqual(2);
+			}
+		}
+		// The taper week that used to show "5 leg sets" for a routine holding six.
+		expect(card(demo('runner'), 'Legs').load).toBe('6 leg sets · 2 jump sets');
+	});
+});
+
+describe('a footballer who plays on Sunday', () => {
+	const w = build(withEvents([{ id: 'm', sport: 'football', kind: 'match', weekday: 6, startMinute: 15 * 60 }]));
+
+	it('keeps the Wednesday leg day, as a moderate session', () => {
+		expect(day(w, 'Legs')).toBe('Wednesday');
+		expect(card(w, 'Legs').load).toBe('7 leg sets · 3 jump sets');
+	});
+});
+
+describe('an easy practice', () => {
+	it('changes nothing', () => {
+		const w = build(withEvents([{ id: 'p', sport: 'swimming', kind: 'practice', weekday: 1, startMinute: 19 * 60, easy: true }]));
+		expect(w.changes).toBe(0);
+	});
+});

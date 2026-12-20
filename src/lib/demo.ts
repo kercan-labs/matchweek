@@ -105,10 +105,10 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	{
 		id: 'runner',
 		label: 'Sunday half marathon',
-		about: 'Intervals on Wednesday evening and a one-off half marathon this Sunday, marked as the big one.',
+		about: 'Intervals on Wednesday evening and a half marathon this Sunday, marked as the big one.',
 		schedule: week([
 			{ id: 'intervals', sport: 'running', kind: 'practice', weekday: 2, startMinute: 18 * 60 + 30, durationMinutes: 50 },
-			{ id: 'race', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, durationMinutes: 110, date: '2027-01-10', key: true }
+			{ id: 'race', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, distance: 'half', date: '2027-01-10', key: true }
 		])
 	},
 	{
@@ -122,8 +122,26 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 		])
 	},
 	{
+		id: 'after-marathon',
+		label: 'Week after a marathon',
+		about: 'A marathon last Sunday, an easy run on Thursday. The race is not in this week, and still decides it.',
+		schedule: week([
+			{ id: 'easy', sport: 'running', kind: 'practice', weekday: 3, startMinute: 18 * 60 + 30, durationMinutes: 40, easy: true },
+			{ id: 'mara', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, distance: 'marathon', date: '2027-01-03' }
+		])
+	},
+	{
+		id: 'tennis',
+		label: 'Tennis league night',
+		about: 'A hitting session on Tuesday and a singles league match on Thursday evening.',
+		schedule: week([
+			{ id: 'hit', sport: 'tennis', kind: 'practice', weekday: 1, startMinute: 19 * 60 },
+			{ id: 'league', sport: 'tennis', kind: 'match', weekday: 3, startMinute: 19 * 60 }
+		])
+	},
+	{
 		id: 'grappler',
-		label: 'Fight on Saturday',
+		label: 'BJJ comp on Saturday',
 		about: 'BJJ sparring on Monday and Wednesday, a competition on Saturday.',
 		schedule: week([
 			{ id: 'roll1', sport: 'grappling', kind: 'practice', weekday: 0, startMinute: 19 * 60 + 30 },

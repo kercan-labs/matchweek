@@ -32,3 +32,6 @@ docs/integration-review.md
 docs-private/
 .backups/
 *.bundle
+
+# Throwaway files while working
+.tmp/

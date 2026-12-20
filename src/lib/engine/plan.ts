@@ -22,6 +22,9 @@ export const MAX_PLANNED = 8;
  */
 export function findingWeight(finding: Finding): number {
 	if (finding.severity === 'note') return 1;
+	// Legs on the day of a competition, even cut down, rest on the weakest evidence (R10). Giving up
+	// a few upper-body sets elsewhere is the better trade: match performance comes before the training goal.
+	if (finding.code === 'light-legs-same-day-ok') return 200;
 	if (finding.severity === 'caution') return 5;
 	switch (finding.rule) {
 		case 'R1':
@@ -83,7 +86,7 @@ function place(slot: LiftSlot, routine: PlannedRoutine, events: readonly SportEv
 	// A session leaves its own day only for a day no rule objects to.
 	const leaving = hasOwnDay && routine.plannedDay !== slot.weekday;
 	if (leaving && findings.some((f) => f.severity !== 'note')) return null;
-	const trims = trimsFor(routine, findings);
+	const trims = trimsFor(routine, findings, (after) => evaluateSession(slot, after, events));
 	const after = trims.length ? applyTrims(routine, trims) : routine;
 	const remaining = trims.length ? evaluateSession(slot, after, events) : findings;
 	const removedSets = routine.totalSets - after.totalSets;

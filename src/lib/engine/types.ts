@@ -11,7 +11,6 @@ export type Sport =
 	| 'running'
 	| 'cycling'
 	| 'swimming'
-	| 'striking'
 	| 'grappling'
 	| 'other';
 export type EventKind = 'match' | 'practice';
@@ -39,7 +38,21 @@ export interface SportEvent {
 	date?: string;
 	/** A one-off competition marked as the important one: lifting before it is tapered (R12). */
 	key?: boolean;
+	/** Tennis: doubles, which loads less than singles. */
+	doubles?: boolean;
+	/** "Other sport" only: what the athlete calls it, used in the plan's wording. */
+	name?: string;
+	/** A running race: its distance. Sets the usual length and how long the legs get afterwards. */
+	distance?: Distance;
+	/**
+	 * A one-off session outside the week being planned: whole weeks away from it (-1 last week,
+	 * 1 next week). Set by the planner for the week it is working on; never stored.
+	 */
+	week?: number;
 }
+
+/** Race distances a runner would name. */
+export type Distance = '5k' | '10k' | 'half' | 'marathon' | 'ultra';
 
 /** A recurring weekly time the user can lift. */
 export interface LiftSlot {
@@ -105,6 +118,16 @@ export interface RoutineProfile {
 	totalSets: number;
 	/** Working sets with external load on the lower back or abdominals. */
 	trunkSets?: number;
+	/**
+	 * Working sets on the shoulder girdle and arms: chest, back, shoulders, biceps, triceps, forearms.
+	 * Rotator-cuff and scapular prehab (face pulls, external rotations) is left out: it is not load.
+	 */
+	shoulderSets?: number;
+	shoulderFailureSets?: number;
+	/** How demanding the routine is for the shoulders and arms, on the same scale as the legs. */
+	upperLoad?: LowerLoad;
+	/** Working sets of calf work. Counted with the legs only around running, where the calf carries the load. */
+	calfSets?: number;
 	/** Body areas this routine trains with six or more working sets: legs, chest, back, shoulders, arms. */
 	groups?: readonly string[];
 }
@@ -130,6 +153,8 @@ export type RuleId =
 	| 'R20'
 	| 'R23'
 	| 'R24'
+	| 'R25'
+	| 'R26'
 	| 'P1';
 
 /**
@@ -150,6 +175,11 @@ export type FindingCode =
 	| 'gym-jumps-in-court-week'
 	| 'overhead-before-overhead-sport'
 	| 'high-upper-on-event-day'
+	| 'legs-right-after-race'
+	| 'hard-upper-same-day'
+	| 'hard-upper-before-match'
+	| 'light-upper-too-close'
+	| 'hard-upper-after-match'
 	| 'heavy-trunk-before-event'
 	| 'no-leg-session-in-week';
 
@@ -163,11 +193,19 @@ export interface Finding {
 	hours?: number;
 	/** The threshold the rule uses, in hours. */
 	windowHours?: number;
+	/** The leg load behind this finding includes calf work (running). */
+	calves?: boolean;
+	/** Set on same-day upper-body findings in a sport where grip and pulling carry the match. */
+	pullFirst?: boolean;
 }
 
 export type TrimAction =
-	/** Accessory leg exercises go first; the main lifts keep two or three sets each. */
-	| { kind: 'cap-leg-sets'; to: number }
+	/** Accessory leg exercises go first; the main lifts keep two or three sets each. Around running, calf work counts too. */
+	| { kind: 'cap-leg-sets'; to: number; calves?: boolean }
+	/** The same for the shoulders and arms: isolation work goes first, nothing is taken to failure. Prehab stays. */
+	| { kind: 'cap-upper-sets'; to: number; pullFirst?: boolean }
+	/** Upper-body sets stop short of failure; no set is taken out. */
+	| { kind: 'no-upper-failure' }
 	/** About half the working sets of every exercise, same weight, nothing to failure (R20). */
 	| { kind: 'lighter-week' }
 	| { kind: 'no-failure-sets' }

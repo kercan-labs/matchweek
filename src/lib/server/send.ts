@@ -77,7 +77,7 @@ export class Sender {
 	 * week and their routines as Hevy returns them. The browser never supplies routine content.
 	 * Routines in the Matchweek folder are outputs: they are never read as part of the user's programme.
 	 */
-	private async prepare(userId: number) {
+	private async prepare(userId: number, which?: 'this' | 'next') {
 		const { inputs: routines, copies, folderId, total } = await this.sync.split(userId);
 		// More routines than the free plan holds means the account is not on it.
 		if (total > FREE_ROUTINE_LIMIT && this.store.isRoutineLimited(userId)) this.store.setRoutineLimited(userId, false);
@@ -88,7 +88,7 @@ export class Sender {
 			routines.flatMap((r) => r.exercises.map((e) => e.exercise_template_id))
 		);
 		const sessions = await this.sync.pastSessions(userId);
-		const week = buildWeek({ routines, muscles, schedule: this.schedule(userId), sessions, now: Date.now() });
+		const week = buildWeek({ routines, muscles, schedule: this.schedule(userId), sessions, now: Date.now(), ...(which ? { which } : {}) });
 
 		const plan = planWrites<SendItem>(week.sends, copies, limited ? room : undefined);
 		const items = plan.writes.map(
@@ -111,8 +111,9 @@ export class Sender {
 		return { week, items, folderId, leftover, limited, mayNotFit };
 	}
 
-	async preview(userId: number): Promise<WeekView> {
-		const { week, items, leftover, limited, mayNotFit } = await this.prepare(userId);
+	/** `which` asks for the current week or the one after; left out, the planner chooses (see buildWeek). */
+	async preview(userId: number, which?: 'this' | 'next'): Promise<WeekView> {
+		const { week, items, leftover, limited, mayNotFit } = await this.prepare(userId, which);
 		return { ...week, sends: items.map(({ body: _body, target: _target, ...item }) => item), leftover: leftover.length, limited, mayNotFit };
 	}
 
@@ -120,26 +121,27 @@ export class Sender {
 	 * Writes the confirmed week into the Matchweek folder: new copies are created there, copies
 	 * already there are updated in place. Nothing outside that folder is ever written to.
 	 */
-	async send(userId: number, confirmed: readonly { routineId: string; digest: string }[]): Promise<SendResult> {
+	async send(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next'): Promise<SendResult> {
 		// One send at a time per user, so a double click cannot write everything twice.
 		if (this.sending.has(userId)) throw new SendInProgress();
 		this.sending.add(userId);
 		try {
-			return await this.sendLocked(userId, confirmed);
+			return await this.sendLocked(userId, confirmed, which);
 		} finally {
 			this.sending.delete(userId);
 		}
 	}
 
-	private async sendLocked(userId: number, confirmed: readonly { routineId: string; digest: string }[]): Promise<SendResult> {
-		const { week, items, folderId, leftover } = await this.prepare(userId);
+	private async sendLocked(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next'): Promise<SendResult> {
+		const { week, items, folderId, leftover } = await this.prepare(userId, which);
 		// Write only what the user saw: the whole week, exactly as shown. Otherwise stop.
 		if (week.problems.length > 0 || items.length !== confirmed.length) throw new PreviewStale();
 		for (const item of items) {
 			if (!confirmed.some((c) => c.routineId === item.routineId && c.digest === item.digest)) throw new PreviewStale();
 		}
 
-		const own = (i: Prepared) => `${i.day}: ${i.originalTitle}`;
+		// A changed session that found no place is still the athlete's to do: say that its changes are on the page.
+		const own = (i: Prepared) => `${i.day}: ${i.originalTitle}${i.changed ? ' (with the changes shown in the plan)' : ''}`;
 		const result: SendResult = { created: [], updated: [], retired: 0, kept: 0, own: items.filter((i) => i.action === 'keep').map(own) };
 		result.kept = result.own.length;
 		// Nothing fits and nothing is there to update: no folder is made for nothing.

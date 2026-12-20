@@ -104,16 +104,20 @@ describe('routines named with Turkish day prefixes, six days a week', () => {
 
 	it('leaves the sessions that already fit on their own days', () => {
 		expect(lifts(week)).toMatchObject({ Mon: 'Home Core + Arms', Tue: 'Upper A', Thu: 'Upper B' });
-		expect(week.changes).toBe(3);
+		// Upper B stays on the volleyball morning, cut to a short session (R25).
+		expect(week.changes).toBe(4);
+		expect(card(week, 'Upper B').trimmed?.rule).toBe('R25');
+		expect(card(week, 'Upper A').badge).toBe('unchanged');
 		expect(week.unplaced).toEqual([]);
 	});
 
 	it('prepares a copy of every session, named for its day and match day, marking what changed', () => {
 		expect(week.sends).toHaveLength(week.lifts);
 		expect(week.sends.filter((s) => s.changed).map((s) => s.newTitle)).toEqual([
-			'Wed · MD-1 · Home Upper + Core (moved)',
+			'Wed · MD+1 / MD-1 · Home Upper + Core (moved)',
+			'Thu · MD · Upper B (lighter)',
 			'Fri · MD+1 · Home Full Body (lighter)',
-			'Sat · Lower (moved)'
+			'Sat · MD+2 · Lower (moved)'
 		]);
 		expect(week.sends.find((s) => s.routineId === 'tue' || s.originalTitle.includes('Upper A'))?.newTitle).toBe('Tue · MD · Upper A');
 	});
@@ -146,14 +150,16 @@ describe('routines called Push, Pull and Legs, with no day in the name', () => {
 		const week = build(routines, f.schedule(f.twoMatches), usual);
 		expect(card(week, 'Legs').trimmed?.rule).toBe('R1');
 		expect(card(week, 'Legs').load).toBe('4 leg sets');
-		expect(week.sends.filter((s) => s.changed).map((s) => s.newTitle)).toEqual(['Wed · MD-1 · Legs (lighter)']);
+		expect(week.sends.filter((s) => s.changed).map((s) => s.newTitle)).toEqual(['Wed · MD+1 / MD-1 · Legs (lighter)']);
+		// Eleven pulling sets, none to failure, 13 h before the volleyball match: left alone (R25).
+		expect(card(week, 'Pull').badge).toBe('unchanged');
 	});
 
 	it('moves it instead once a day is free where it fits in full', () => {
 		const week = build(routines, f.schedule(f.twoMatches, [1, 2, 3, 5]), usual);
 		expect(dayOf(week, 'Legs')).toBe('Saturday');
 		expect(card(week, 'Legs').trimmed).toBeUndefined();
-		expect(week.sends.filter((s) => s.changed).map((s) => s.newTitle)).toEqual(['Sat · Legs (moved)']);
+		expect(week.sends.filter((s) => s.changed).map((s) => s.newTitle)).toEqual(['Sat · MD+2 · Legs (moved)']);
 	});
 
 	it('with nothing to go on, chooses the days itself and says so', () => {

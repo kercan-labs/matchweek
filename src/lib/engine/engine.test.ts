@@ -157,9 +157,17 @@ describe('single session', () => {
 				{ id: 'm', sport, kind: 'match', weekday: 2, startMinute: at(10), durationMinutes: 60 }
 			]).filter((f) => f.code === 'hard-legs-after-match');
 		// 31 h after the final whistle
-		expect(after('football')).toEqual([expect.objectContaining({ rule: 'R5', severity: 'conflict', windowHours: 72 })]);
+		expect(after('football')).toEqual([expect.objectContaining({ rule: 'R5', severity: 'conflict', windowHours: 48 })]);
 		expect(after('fiveaside')).toEqual([expect.objectContaining({ rule: 'R5', severity: 'conflict', windowHours: 48 })]);
-		expect(after('basketball')).toEqual([expect.objectContaining({ rule: 'R6', severity: 'caution', windowHours: 48 })]);
+		// Past the first gap a moderate session (six sets, none to failure) is left alone; a heavy one is not.
+		expect(after('basketball')).toEqual([]);
+		const heavy = { ...legProfile, legSets: 9, legFailureSets: 0, lowerLoad: 'high' as const };
+		const later = (sport: SportEvent['sport'], weekday: LiftSlot['weekday']) =>
+			evaluateSession({ id: 's', weekday, startMinute: at(18) }, heavy, [{ id: 'm', sport, kind: 'match', weekday: 2, startMinute: at(10), durationMinutes: 60 }]).filter((f) => f.code === 'hard-legs-after-match');
+		expect(later('basketball', 3)).toEqual([expect.objectContaining({ rule: 'R6', severity: 'caution', windowHours: 48 })]);
+		// Football: 55 h after, the third day. A heavy session is cut to a moderate one, a moderate one stays.
+		expect(later('football', 4)).toEqual([expect.objectContaining({ rule: 'R5', severity: 'caution', windowHours: 72 })]);
+		expect(evaluateSession({ id: 's', weekday: 4, startMinute: at(18) }, hard, [{ id: 'm', sport: 'football', kind: 'match', weekday: 2, startMinute: at(10), durationMinutes: 60 }]).filter((f) => f.code === 'hard-legs-after-match')).toEqual([]);
 		expect(after('volleyball')).toEqual([]);
 		expect(after('padel')).toEqual([]);
 	});
@@ -171,10 +179,19 @@ describe('single session', () => {
 		const tue: LiftSlot = { id: 't', weekday: 1, startMinute: at(7) }; // 35 h before
 		const wed: LiftSlot = { id: 'w', weekday: 2, startMinute: at(7) }; // 11 h before
 		const hard = { ...legProfile, legSets: 6, legFailureSets: 0, lowerLoad: 'hard' as const };
+		// A moderate session with no failure sets may come before a practice, even the same morning.
 		expect(evaluateSession(tue, hard, practice)).toEqual([]);
-		expect(evaluateSession(wed, hard, practice)).toEqual([
-			expect.objectContaining({ rule: 'R3', severity: 'caution', hours: 11 })
-		]);
+		expect(evaluateSession(wed, hard, practice)).toEqual([]);
+		// A heavy one (high volume, or sets to failure) inside 24 h is flagged, and cut only as far as moderate.
+		const heavy = { ...legProfile, legSets: 10, legFailureSets: 1, lowerLoad: 'high' as const };
+		expect(evaluateSession(tue, heavy, practice)).toEqual([]);
+		const found = evaluateSession(wed, heavy, practice);
+		expect(found).toEqual([expect.objectContaining({ rule: 'R3', severity: 'caution', hours: 11 })]);
+		expect(trimsFor(heavy, found, (after) => evaluateSession(wed, after, practice))).toEqual([{ kind: 'cap-leg-sets', to: 7 }, { kind: 'no-failure-sets' }]);
+		// Before a match the same morning the rules still object to a moderate session: down to a short one.
+		const match: SportEvent[] = [{ ...practice[0], kind: 'match' }];
+		const before = evaluateSession(wed, heavy, match);
+		expect(trimsFor(heavy, before, (after) => evaluateSession(wed, after, match))[0]).toEqual({ kind: 'cap-leg-sets', to: 4 });
 	});
 
 	it('never restricts upper-body work around matches', () => {
@@ -182,11 +199,11 @@ describe('single session', () => {
 		expect(f).toEqual([]);
 	});
 
-	it('labels overhead work before volleyball as a preference, and a big upper session as an untested caution', () => {
+	it('labels overhead work before volleyball as a preference, and allows only a short upper session that morning', () => {
 		const f = evaluateSession(personaSlots[2], profileRoutine(push), personaEvents);
 		expect(f).toEqual([
 			expect.objectContaining({ rule: 'P1', severity: 'note', eventId: 'volley' }),
-			expect.objectContaining({ rule: 'R24', severity: 'caution', code: 'high-upper-on-event-day' })
+			expect.objectContaining({ rule: 'R25', severity: 'conflict', code: 'hard-upper-same-day' })
 		]);
 	});
 });
@@ -207,6 +224,7 @@ describe('week plan for the first persona', () => {
 	});
 
 	it('keeps overhead pressing off the volleyball morning', () => {
+		// The pulling day there has fewer than 12 sets, none to failure, and ends 13 h before the match: nothing to change (R25).
 		expect(bySlot.thu.findings).toEqual([]);
 		expect(bySlot.tue.findings).toEqual([]);
 	});

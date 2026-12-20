@@ -16,11 +16,11 @@
 	<h1>Lift around your matches, not into them.</h1>
 	<p class="lead">
 		Tell Matchweek when you play. It keeps your Hevy routines where they are and lightens or moves only what clashes with a
-		match, a race or a fight, with the study behind every call.
+		match, a race or a competition, with the study behind every call.
 	</p>
 	<p class="muted">
 		For amateur and semi-pro athletes who lift: football and 5-a-side, basketball, volleyball, handball, tennis, padel, running,
-		cycling, swimming, combat sports, or your own sport described by what it loads.
+		cycling, swimming, grappling, or your own sport described by what it loads.
 	</p>
 
 	{#if data.deleted}<p class="banner" role="status">Your data has been deleted and you are disconnected here. To remove the connection on Hevy's side too, open Hevy → Settings → Apps and AI plugins.</p>{/if}
@@ -32,16 +32,16 @@
 		{:else}
 			<a class="button primary" href="/auth/login" data-sveltekit-reload>Connect Hevy</a>
 		{/if}
-		<a class="button secondary" href="/demo">Try the demo: four sample athletes</a>
+		<a class="button secondary" href="/demo">Try the demo: six sample athletes</a>
 	</div>
 </section>
 
 <section class="sample" aria-label="A sample week">
-	<p class="muted">A sample week: {DEMO_ATHLETES[0].about}</p>
+	<p class="muted">A sample week: {DEMO_ATHLETES[0].about} MD is match day, MD-1 the day before, MD+1 the day after.</p>
 	<ol class="plan">
 		{#each shown as day (day.weekday)}
 			<li class="card">
-				<h3>{day.name}</h3>
+				<h3>{day.name}{#each day.labels as label (label)}<span class="md">{label}</span>{/each}</h3>
 				{#if day.lift}
 					<div class="line">
 						<span class="when">{clock(day.lift.minute)}</span>
@@ -62,7 +62,7 @@
 <section class="grid" aria-label="How it works">
 	<div class="card">
 		<h3>1. Say when you play</h3>
-		<p>Matches, races, fights and practices, with start times.</p>
+		<p>Matches, races, competitions and practices, with start times.</p>
 	</div>
 	<div class="card">
 		<h3>2. Say when and where you lift</h3>

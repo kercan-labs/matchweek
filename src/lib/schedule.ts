@@ -24,10 +24,16 @@ export const SPORTS = [
 	'running',
 	'cycling',
 	'swimming',
-	'striking',
 	'grappling',
 	'other'
 ] as const;
+
+/**
+ * Boxing and kickboxing were a sport of their own in the first build. No study measures recovery in
+ * the days after a bout, so they are now entered as "Other sport". A week saved with them is read
+ * as that, with the levels the old profile had.
+ */
+const RETIRED_LEVELS = { striking: { legs: 2, upper: 3, trunk: 2, jump: 1 } } as const;
 
 const level = z.number().int().min(0).max(3);
 
@@ -36,7 +42,7 @@ export const ScheduleSchema = z.object({
 		.array(
 			z.object({
 				id,
-				sport: z.enum(SPORTS),
+				sport: z.enum([...SPORTS, 'striking']),
 				kind: z.enum(['match', 'practice']),
 				weekday,
 				startMinute: minute,
@@ -45,8 +51,11 @@ export const ScheduleSchema = z.object({
 				easy: z.boolean().optional(),
 				keyUntil: z.number().int().nonnegative().optional(),
 				date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-				key: z.boolean().optional()
-			})
+				key: z.boolean().optional(),
+				doubles: z.boolean().optional(),
+				name: z.string().trim().max(30).optional(),
+				distance: z.enum(['5k', '10k', 'half', 'marathon', 'ultra']).optional()
+			}).transform((e) => (e.sport === 'striking' ? { ...e, sport: 'other' as const, levels: e.levels ?? { ...RETIRED_LEVELS.striking } } : { ...e, sport: e.sport }))
 		)
 		.max(14),
 	slots: z

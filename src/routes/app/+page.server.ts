@@ -6,6 +6,12 @@ import { PreviewStale, SendInProgress, type WeekView } from '#lib/server/send.ts
 import type { PastSession } from '#lib/lookback.ts';
 import type { Actions, PageServerLoad } from './$types';
 
+/** "this" or "next" when the visitor asked for a week; otherwise the planner chooses. */
+/** Titles and lines start with the day ("Tue · …", "Tuesday: …"): list them Monday first. */
+const DAYS3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const inWeekOrder = (lines: string[]): string[] => [...lines].sort((a, b) => DAYS3.indexOf(a.slice(0, 3)) - DAYS3.indexOf(b.slice(0, 3)));
+const whichWeek = (value: unknown): 'this' | 'next' | undefined => (value === 'this' || value === 'next' ? value : undefined);
+
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const user = locals.user;
 	if (!user) redirect(303, '/');
@@ -15,7 +21,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	let week: WeekView | null = null;
 	let sessions: PastSession[] = [];
 	try {
-		week = await sender.preview(user.id);
+		week = await sender.preview(user.id, whichWeek(url.searchParams.get('week')));
 		sessions = await getSync().pastSessions(user.id);
 	} catch (error) {
 		if (error instanceof ReconnectRequired) {
@@ -32,6 +38,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		// Times and set counts only; which routine a workout came from and the weights lifted stay on the server.
 		sessions: sessions.map(({ routineId: _routineId, best: _best, ...rest }) => rest),
 		now: Date.now(),
+		asked: whichWeek(url.searchParams.get('week')),
 		fresh: url.searchParams.has('fresh')
 	};
 };
@@ -49,9 +56,10 @@ export const actions: Actions = {
 		if (confirmed.length === 0) return fail(400, { error: 'There is nothing to send.' });
 
 		try {
-			const result = await getSender().send(locals.user.id, confirmed);
+			// The week that was on the page, so that what is written is what was shown.
+			const result = await getSender().send(locals.user.id, confirmed, whichWeek(form.get('week')));
 			console.info(JSON.stringify({ event: 'send_done', created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept }));
-			return { done: true, created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept, sent: [...result.updated, ...result.created], own: result.own };
+			return { done: true, created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept, sent: inWeekOrder([...result.updated, ...result.created]), own: inWeekOrder(result.own) };
 		} catch (error) {
 			// What went wrong, for the operator: the kind of failure and Hevy's status and code. Never tokens or routine content.
 			console.error(

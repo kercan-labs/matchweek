@@ -2,7 +2,8 @@ import { parseDayPrefix, withDay } from './dayprefix';
 import { describeFinding, describeTrim, matchDayLabel, shortCause, type Described } from './describe';
 import { fitsPlace, profileRoutine } from './engine/classify';
 import { BASELINE_WEEKS, loadReport, sportWeek } from './load';
-import { eventLabel, profileOf } from './engine/sports';
+import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf } from './engine/sports';
+import { dayGap, DEFAULT_LIFT_MINUTES, eventEnd } from './engine/time';
 import { applyTrims, evaluateSession } from './engine/evaluate';
 import { fitsInFull, MAX_PLANNED, planWeek, worstFinding } from './engine/plan';
 import type { SportEvent } from './engine/types';
@@ -32,6 +33,11 @@ export interface WeekInput {
 	sessions: readonly PastSession[];
 	/** The moment the plan is made for. Defaults to the latest workout on record. */
 	now?: number;
+	/**
+	 * Which week to plan. Left out, it is the current week until its last lifting day is over,
+	 * and the week after from then on.
+	 */
+	which?: 'this' | 'next';
 }
 
 export interface Reason {
@@ -65,6 +71,8 @@ export interface DayView {
 	weekday: Weekday;
 	name: string;
 	events: { id: string; minute: number; label: string; match: boolean; dayWord: string }[];
+	/** Where the day sits next to the competitions around it: "MD+1", "MD-1". Both when it is both. */
+	labels: string[];
 	lift?: LiftCard;
 	/** A lifting day with nothing on it, and why. */
 	free?: { minute: number; place?: Place; reason: string };
@@ -82,6 +90,8 @@ export interface SendItem {
 
 export interface Week {
 	days: DayView[];
+	/** The sports in the athlete's week: the evidence shown is narrowed to these. */
+	sports: string[];
 	changes: number;
 	lifts: number;
 	/** True when nothing said which days the user lifts, so the planner chose them. */
@@ -97,8 +107,12 @@ export interface Week {
 	routines: { id: string; title: string; auto: LowerLoad; needs: Needs }[];
 	/** The dates the plan covers, "Mon 21 – Sun 27 Dec"; empty when the plan has no date to go by. */
 	range: string;
-	/** One-off events that fall after this week, said in a sentence each. */
-	later: string[];
+	/** One-off events outside the week shown, a sentence each: those that still count, and those not in the plan yet. */
+	outside: string[];
+	/** The plan is for the week after the current one. */
+	next: boolean;
+	/** The moment the week shown ends, epoch milliseconds. A lighter week switched on for it lasts until then. */
+	until: number;
 	/** Injury-prevention work the sport's evidence supports and the week lacks. Suggestions only: never added. */
 	prevention: { short: string; text: string; rule: RuleId }[];
 	/** Checks the finished plan failed. Always empty; anything here blocks sending. */
@@ -150,32 +164,18 @@ const shortDate = (date: string, withMonth = true) => `${Number(date.slice(8, 10
 
 /** A taper covers the two weeks before the competition (R12; the main meta-analysis found two weeks best). */
 const TAPER_DAYS = 14;
+const DAY_MS = 86_400_000;
+/** How far back a one-off competition can still hold lifting back: the longest gap any sport asks for. */
+const REACH_BACK_WEEKS = 3;
 
 const cleanTitle = (title: string) => parseDayPrefix(title)?.rest || title.trim() || 'Untitled routine';
 
-export function buildWeek({ routines, muscles, schedule, sessions, now: at }: WeekInput): Week {
+export function buildWeek({ routines, muscles, schedule, sessions, now: at, which }: WeekInput): Week {
 	const habit = habits(sessions, schedule.timeZone);
 	const latest = Math.max(0, ...sessions.map((s) => s.start));
 	const now = at ?? latest;
-	// One-off events count only in the week they fall in; their weekday comes from their date.
 	const zone = safeTimeZone(schedule.timeZone);
-	const thisWeek = weekOf(zone, now);
-	const events = schedule.events.flatMap((e) => {
-		if (!e.date) return [e];
-		const day = thisWeek.dates.indexOf(e.date);
-		return day < 0 ? [] : [{ ...e, weekday: day as Weekday }];
-	});
 	const weekly = schedule.events.filter((e) => !e.date);
-	// The competitions marked as the big one, with the instant each starts. One on a date may be next week.
-	const big = schedule.events.flatMap((e) => {
-		if (e.kind !== 'match') return [];
-		if (e.date && e.key) {
-			const [y, m, d] = e.date.split('-').map(Number);
-			return [{ event: e, starts: zonedInstant(zone, y, m, d, e.startMinute) }];
-		}
-		return !e.date && (e.keyUntil ?? 0) > now ? [{ event: e, starts: e.keyUntil as number }] : [];
-	}).filter((b) => b.starts > now);
-	const lighterOn = (schedule.lightUntil ?? 0) > now;
 
 	// 1. Read every routine: how hard it is on the legs, and which day its owner does it.
 	const read = routines.map((routine) => {
@@ -220,7 +220,38 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 		for (let d = 0; d < 7; d++) slots.set(d as Weekday, { id: `day-${d}`, weekday: d as Weekday, startMinute: usualMinute });
 	}
 
-	const plan = planWeek([...slots.values()], included.map((r) => r.planned), events);
+	// Which week this is. Once the last lifting day of the current week is over there is nothing
+	// left in it to plan, so the plan is for the week after: on a Sunday evening it is next week's.
+	const current = weekOf(zone, now);
+	const over = (slot: LiftSlot) => current.start + (slot.weekday * 1440 + slot.startMinute + (slot.durationMinutes ?? DEFAULT_LIFT_MINUTES)) * 60_000 <= now;
+	const next = which === 'next' || (which === undefined && at !== undefined && !guessedDays && slots.size > 0 && [...slots.values()].every(over));
+	const thisWeek = next ? weekOf(zone, current.start + 7 * DAY_MS + DAY_MS / 2) : current;
+	// From here on nothing is planned before this moment: the start of the week shown, or now if it has begun.
+	const from = Math.max(now, thisWeek.start);
+
+	// One-off sessions get their weekday from their date. Those in the week shown are on the plan.
+	// Those shortly before or after it are not shown on a day, but the rules still see them: a race
+	// next Monday reaches back into this weekend, and a marathon last Sunday into most of this week.
+	const around = schedule.events.flatMap((e): SportEvent[] => {
+		if (!e.date) return [e];
+		const index = Math.round((Date.parse(`${e.date}T00:00:00Z`) - Date.parse(`${thisWeek.dates[0]}T00:00:00Z`)) / DAY_MS);
+		const week = Math.floor(index / 7);
+		if (!Number.isFinite(index) || week < -REACH_BACK_WEEKS || week > 1) return [];
+		return [{ ...e, weekday: (((index % 7) + 7) % 7) as Weekday, ...(week === 0 ? {} : { week }) }];
+	});
+	const events = around.filter((e) => !e.week);
+	// The competitions marked as the big one, with the instant each starts. One on a date may be next week.
+	const big = schedule.events.flatMap((e) => {
+		if (e.kind !== 'match') return [];
+		if (e.date && e.key) {
+			const [y, m, d] = e.date.split('-').map(Number);
+			return [{ event: e, starts: zonedInstant(zone, y, m, d, e.startMinute) }];
+		}
+		return !e.date && (e.keyUntil ?? 0) > now ? [{ event: e, starts: e.keyUntil as number }] : [];
+	}).filter((b) => b.starts > from);
+	const lighterOn = (schedule.lightUntil ?? 0) > from;
+
+	const plan = planWeek([...slots.values()], included.map((r) => r.planned), around);
 	const slotById = new Map([...slots.values()].map((s) => [s.id, s]));
 	const takenDays = new Set(plan.assignments.map((a) => slotById.get(a.slotId)?.weekday));
 
@@ -278,8 +309,10 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 			const e = p.taper.event;
 			const word = profileOf(e).dayWord === 'MD' ? 'peak week' : 'taper';
 			const days = Math.round((p.taper.starts - thisWeek.start) / 86_400_000 - 0.5);
-			const when = days >= 7 ? `next ${DAY_LONG[days - 7]}'s` : `${DAY_LONG[Math.max(0, days)]}'s`;
-			p.more.push({ text: `Lighter: ${word} for ${when} ${eventLabel(e, 'match').toLowerCase()}.`, rule: 'R12' });
+			const what = eventLabel(e, 'match').toLowerCase();
+			// This week by its day, next week as "next Sunday's", further out by its date.
+			const target = days < 7 ? `${DAY_LONG[Math.max(0, days)]}'s ${what}` : days < 14 ? `next ${DAY_LONG[days - 7]}'s ${what}` : `your ${what}${e.date ? ` on ${shortDate(e.date)}` : ''}`;
+			p.more.push({ text: `Lighter: ${word} for ${target}.`, rule: 'R12' });
 		}
 	}
 	const planned = total();
@@ -323,22 +356,22 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 
 		let moved: Reason | undefined;
 		if (a.movedFrom !== undefined) {
-			const from = DAY_LONG[a.movedFrom];
+			const day = DAY_LONG[a.movedFrom];
 			const there = slots.get(a.movedFrom);
-			const cause = there ? worstFinding(evaluateSession(there, planned, events)) : undefined;
+			const cause = there ? worstFinding(evaluateSession(there, planned, around)) : undefined;
 			const occupant = plan.assignments.find((o) => o.slotId === there?.id);
 			const occupantTitle = occupant && included.find((r) => r.routine.id === occupant.routineId)?.routine.title;
 			if (cause && there) {
-				moved = { text: `Moved from ${from}: ${shortCause(cause, there, events)}.`, rule: cause.rule };
+				moved = { text: `Moved from ${day}: ${shortCause(cause, there, around)}.`, rule: cause.rule };
 			} else if (occupantTitle) {
-				moved = { text: `Moved from ${from} to make room for ${cleanTitle(occupantTitle)}.` };
+				moved = { text: `Moved from ${day} to make room for ${cleanTitle(occupantTitle)}.` };
 			} else if (!there) {
-				moved = { text: `Moved from ${from}, which is not one of your lifting days.` };
+				moved = { text: `Moved from ${day}, which is not one of your lifting days.` };
 			} else if (there && !fitsPlace(planned.needs, there.place, homeDays)) {
 				const kind = planned.needs === 'gym' ? 'a gym routine' : 'a home routine';
-				moved = { text: `Moved from ${from}: it is ${kind}, and ${from} is ${there.place === 'gym' ? 'a gym' : there.place === 'home' ? 'a home' : 'an outdoor'} day.` };
+				moved = { text: `Moved from ${day}: it is ${kind}, and ${day} is ${there.place === 'gym' ? 'a gym' : there.place === 'home' ? 'a home' : 'an outdoor'} day.` };
 			} else {
-				moved = { text: `Moved from ${from}: the week fits better this way.` };
+				moved = { text: `Moved from ${day}: the week fits better this way.` };
 			}
 		}
 
@@ -349,7 +382,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 			const result = trimExercises(routine.exercises, muscles, p.trims);
 			exercises = result.exercises;
 			const reasons: Reason[] = [
-				...(cause ? [{ text: `Lighter: ${shortCause(cause, slot, events)}.`, rule: cause.rule }] : []),
+				...(cause ? [{ text: `Lighter: ${shortCause(cause, slot, around)}.`, rule: cause.rule }] : []),
 				...p.more
 			];
 			trimmed = {
@@ -366,15 +399,18 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 				const weekday = ((slot.weekday + step) % 7) as Weekday;
 				if (takenDays.has(weekday)) continue;
 				const minute = minuteFor(weekday);
-				if (fitsInFull({ id: 'probe', weekday, startMinute: minute }, planned, events)) fitsInFullOn = { weekday, minute };
+				if (fitsInFull({ id: 'probe', weekday, startMinute: minute }, planned, around)) fitsInFullOn = { weekday, minute };
 			}
 		}
 
+		// Nothing left to do (a leg day inside the first days after a marathon): the session is skipped, and not sent.
+		const skipped = exercises.length === 0;
+		if (trimmed && skipped) trimmed = { ...trimmed, text: `Skip this session: ${trimmed.text.replace(/^Lighter: /, '')} It is all leg work, and none is planned yet.` };
 		const short: string[] = [];
 		if (moved) short.push(moved.text);
 		if (trimmed) short.push(trimmed.text);
 		// An unchanged session that still has something worth knowing says it in one sentence.
-		if (short.length === 0 && a.remaining.length) short.push(`${describeFinding(a.remaining[0], slot, events).headline}.`);
+		if (short.length === 0 && a.remaining.length) short.push(`${describeFinding(a.remaining[0], slot, around).headline}.`);
 		cards.set(slot.weekday, {
 			routineId: routine.id,
 			title,
@@ -382,10 +418,11 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 			...(slot.place ? { place: slot.place } : {}),
 			badge: moved && trimmed ? 'moved, lighter' : moved ? 'moved' : trimmed ? 'lighter' : 'unchanged',
 			short,
-			load: loadText(trimmed ? { ...planned, ...applyTrims(planned, p.trims) } : planned),
+			// Counted from the exercises as they will be sent, so the card and the routine in Hevy agree.
+			load: skipped ? 'Skipped this week' : loadText(trimmed ? { ...planned, ...after(routine, p.trims) } : planned),
 			...(moved ? { moved } : {}),
 			...(trimmed ? { trimmed } : {}),
-			notes: a.remaining.map((f) => describeFinding(f, slot, events)),
+			notes: a.remaining.map((f) => describeFinding(f, slot, around)),
 			stillTooClose: a.remaining.some((f) => f.severity === 'conflict'),
 			...(fitsInFullOn ? { fitsInFullOn } : {})
 		});
@@ -394,9 +431,9 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 		// follows the week from one place and the originals are never opened for editing.
 		if (exercises.length > 0) {
 			const card = cards.get(slot.weekday) as LiftCard;
-			const newTitle = copyTitle(slot.weekday, dayLabel(slot, events), routine.title, card.badge);
+			const newTitle = copyTitle(slot.weekday, dayLabels(slot.weekday, around).join(' / ') || undefined, routine.title, card.badge);
 			const why = [moved?.text, trimmed?.text, ...(trimmed?.more ?? []).map((r) => r.text)].filter(Boolean).join(' ') || 'Unchanged this week.';
-			const guide = trimmed ? ` Keep your usual weight${planned.legSets > 0 ? ' and stop every leg set 2–3 reps short of failure' : ''}.` : '';
+			const guide = trimmed ? ` Keep your usual weight${p.trims.some((t) => t.kind === 'cap-leg-sets' || t.kind === 'no-failure-sets' || t.kind === 'lighter-week') ? ' and stop every leg set 2–3 reps short of failure' : ''}.` : '';
 			sends.push({
 				routineId: routine.id,
 				originalTitle: routine.title,
@@ -416,7 +453,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 		const name = cleanTitle(p.routine.title);
 		if (!fitsPlace(p.planned.needs, slot.place, hasHomeDays)) problems.push(`${name} needs equipment that ${DAY_LONG[slot.weekday]} does not have.`);
 		const ownDay = p.planned.plannedDay !== undefined && [...slots.values()].some((s) => s.weekday === p.planned.plannedDay && fitsPlace(p.planned.needs, s.place, hasHomeDays));
-		if (ownDay && p.a.movedFrom !== undefined && !fitsInFull(slot, p.planned, events)) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]}, where a rule objects to it.`);
+		if (ownDay && p.a.movedFrom !== undefined && !fitsInFull(slot, p.planned, around)) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]}, where a rule objects to it.`);
 		const result = trimExercises(p.routine.exercises, muscles, p.trims);
 		for (const c of result.changes) {
 			if (c.after > c.before) problems.push(`${name}: ${c.title} gained sets.`);
@@ -440,6 +477,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 		};
 	};
 
+	const sportsCompeting = new Set(around.filter((e) => e.kind === 'match').map((e) => e.sport)).size;
 	const days: DayView[] = DAY_LONG.map((name, d) => {
 		const weekday = d as Weekday;
 		const lift = cards.get(weekday);
@@ -456,6 +494,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 					dayWord: profileOf(e).dayWord,
 					match: e.kind === 'match'
 				})),
+			labels: dayLabels(weekday, around, sportsCompeting > 1),
 			...(lift ? { lift } : {}),
 			...(!lift && slots.has(weekday) && !guessedDays ? { free: freeDay(slots.get(weekday) as LiftSlot) } : {})
 		};
@@ -465,9 +504,10 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 	return {
 		days,
 		range: now > 0 ? `${DAY_LONG[0].slice(0, 3)} ${shortDate(thisWeek.dates[0], thisWeek.dates[0].slice(0, 7) !== thisWeek.dates[6].slice(0, 7))} – ${DAY_LONG[6].slice(0, 3)} ${shortDate(thisWeek.dates[6])}` : '',
-		later: schedule.events
-			.filter((e) => e.date && e.date > thisWeek.dates[6])
-			.map((e) => `Your ${eventLabel(e, e.kind).toLowerCase()} on ${shortDate(e.date as string)} is not in this week yet.`),
+		outside: outsideNotes(schedule.events, around, thisWeek.dates),
+		sports: [...new Set(schedule.events.map((e) => e.sport))],
+		next,
+		until: thisWeek.start + 7 * DAY_MS,
 		prevention: preventionFor(placed.map((p) => ({ weekday: (slotById.get(p.a.slotId) as LiftSlot).weekday, titles: p.routine.exercises.map((e) => e.title) })), events),
 		changes: [...cards.values()].filter((c) => c.moved || c.trimmed).length,
 		lifts: cards.size,
@@ -493,7 +533,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at }: We
 			const second = DAY_LONG[(slotById.get(b) as LiftSlot).weekday];
 			return `${area.charAt(0).toUpperCase()}${area.slice(1)} is trained on ${first} and again on ${second}. No other arrangement avoids it without breaking a match rule.`;
 		}),
-		weekNotes: anySlot ? plan.weekFindings.map((f) => describeFinding(f, anySlot, events)) : [],
+		weekNotes: anySlot ? plan.weekFindings.map((f) => describeFinding(f, anySlot, around)) : [],
 		routines: read.map((r) => ({ id: r.routine.id, title: r.routine.title || 'Untitled routine', auto: r.auto, needs: r.needs })),
 		problems,
 		load: {
@@ -539,7 +579,7 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 	if (plays('football', 'fiveaside')) {
 		const missing = [NORDIC.test(all.join('|')) ? '' : 'Nordic hamstring curl', COPENHAGEN.test(all.join('|')) ? '' : 'Copenhagen plank'].filter(Boolean);
 		if (missing.length) {
-			// Nordics leave the hamstrings sore: never the day of a match or the two days before it.
+			// Nordics leave the hamstrings sore: never the day of a match or the three days before it (R13).
 			const matches = events.filter((e) => e.kind === 'match');
 			const daysToNext = (weekday: number) => Math.min(7, ...matches.map((m) => (((m.weekday - weekday) % 7) + 7) % 7));
 			const best = [...sessions].sort((a, b) => daysToNext(b.weekday) - daysToNext(a.weekday))[0];
@@ -547,9 +587,9 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 			const where =
 				matches.length === 0
 					? `Any lifting day works, for example ${DAY_LONG[best.weekday]}.`
-					: days >= 3
+					: days >= 4
 						? `Best day: ${DAY_LONG[best.weekday]}, ${days === 7 ? 'a full week' : `${days} days`} before your next match.`
-						: 'No good day this week: every lifting day is within two days of a match. Leave it for a quieter week.';
+						: 'No good day this week: every lifting day is within three days of a match. Leave it for a quieter week.';
 			out.push({
 				short: `Once a week: ${missing.join(' and ')}.`,
 				text: `Not in this week's sessions. Done about once a week in season, ${missing.length === 2 ? 'they lower' : 'it lowers'} hamstring and groin injuries in footballers. ${where}`,
@@ -557,12 +597,17 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 			});
 		}
 	}
-	if (plays('volleyball', 'padel', 'handball')) {
+	if (plays('volleyball', 'padel', 'handball', 'swimming', 'tennis')) {
 		const n = sessions.filter((s) => s.titles.some((t) => CUFF.test(t))).length;
 		if (n < 2) {
+			const inWeek = `It is in ${n === 0 ? 'none' : 'one'} of your sessions this week.`;
 			out.push({
 				short: 'Two to three times a week: shoulder external-rotation work.',
-				text: `It is in ${n === 0 ? 'none' : 'one'} of your sessions this week. For hitting and throwing shoulders the studied dose is two to three times a week.`,
+				text: plays('swimming')
+					? `${inWeek} In swimmers, band or light-weight work for the external rotators and shoulder blades two to three times a week kept rotator strength in balance over a season. It is strength work: no trial shows it lowers injuries.`
+					: plays('tennis')
+						? `${inWeek} In tennis players, a few weeks of band and light-dumbbell rotator work raised rotator strength and serve speed. Said as support for the serve: no tennis trial shows it prevents injury.`
+						: `${inWeek} Two to three times a week is the dose from the one injury trial, in handball players; for other hitting sports it is carried over, not tested.`,
 				rule: 'R15'
 			});
 		}
@@ -570,19 +615,55 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 	return out;
 }
 
-/** Where a lifting day sits next to the nearest competition: "MD", "MD-1", "MD+1", "race day -2". */
-function dayLabel(slot: LiftSlot, events: readonly SportEvent[]): string | undefined {
+/**
+ * Where a day sits next to the competitions around it, in the sport's own words: "MD", "MD-1",
+ * "race day -2". A day that is both the day after one competition and the day before another
+ * carries both labels. Two days away is only said when nothing is closer.
+ */
+export function dayLabels(weekday: Weekday, events: readonly SportEvent[], withSport = false): string[] {
 	const matches = events.filter((e) => e.kind === 'match');
-	const gap = (from: number, to: number) => (((to - from) % 7) + 7) % 7;
-	const pick = (direction: 'before' | 'after', days: number) => {
-		const e = matches.find((m) => {
-			// A one-off competition is only ahead of the lifts before it and behind the lifts after it.
-			if (m.date && (direction === 'before' ? m.weekday < slot.weekday : m.weekday > slot.weekday)) return false;
-			return (direction === 'before' ? gap(slot.weekday, m.weekday) : gap(m.weekday, slot.weekday)) === days;
-		});
-		return e ? matchDayLabel(slot, e, direction) : undefined;
-	};
-	return pick('before', 0) ?? pick('before', 1) ?? pick('after', 1) ?? pick('before', 2);
+	const at = (direction: 'before' | 'after', days: number) =>
+		matches
+			.filter((m) => dayGap({ weekday }, m, direction) === days)
+			.map((m) => `${matchDayLabel({ weekday }, m, direction)}${withSport ? ` ${profileOf(m).label.split(' (')[0].split(' /')[0].toLowerCase()}` : ''}`);
+	const near = [...at('after', 1), ...at('before', 0), ...at('before', 1)];
+	const labels = near.length ? near : [...at('before', 2), ...at('after', 2)].slice(0, 1);
+	return [...new Set(labels)];
+}
+
+/** One-off sessions outside the week shown: what they still do to it, or that they are not in it yet. */
+function outsideNotes(all: readonly SportEvent[], around: readonly SportEvent[], dates: readonly string[]): string[] {
+	const out: string[] = [];
+	for (const e of around) {
+		if (!e.week || !e.date) continue;
+		const what = eventLabel(e, e.kind).toLowerCase();
+		if (e.week < 0) {
+			// Still inside its after-competition gap when the week begins.
+			if (e.kind !== 'match' || !loadsLegs(e)) continue;
+			const gap = hoursAfter(e);
+			const opens = eventEnd(e) + gap.conflict * 60;
+			const when = e.week === -1 ? `Last ${DAY_LONG[e.weekday]}'s ${what} (${shortDate(e.date)})` : `Your ${what} on ${shortDate(e.date)}`;
+			if (opens > 0) {
+				const day = Math.floor(opens / 1440);
+				out.push(`${when} still counts: until ${day > 6 ? 'after this week' : DAY_LONG[day]} leg sessions are kept short (up to 4 sets, none to failure)${eventEnd(e) + noLegHoursAfter(e) * 60 > 1440 ? ', and the first three days after the race have no leg work at all' : ''}.`);
+			} else if (eventEnd(e) + gap.caution * 60 > 0) {
+				// The second week after a marathon: leg work is allowed again, kept short.
+				out.push(`${when} still counts: this is the second week after it, so a leg session is at most a moderate one (up to 7 sets, none to failure).`);
+			}
+		} else if (e.kind === 'match' && loadsLegs(e) && e.weekday <= 2) {
+			out.push(`Next ${DAY_LONG[e.weekday]}'s ${what} (${shortDate(e.date)}) already counts: the last days of this week are planned as the days before it.`);
+		}
+	}
+	const counted = new Set(around.map((e) => e.id));
+	for (const e of all) {
+		if (!e.date || e.date <= dates[6]) continue;
+		const near = around.find((a) => a.id === e.id);
+		if (near && counted.has(e.id) && near.kind === 'match' && loadsLegs(near) && near.weekday <= 2) continue;
+		// A big one within two weeks already tapers this week's lifting: say so instead of "not yet".
+		const tapering = e.key === true && (Date.parse(e.date) - Date.parse(dates[6])) / DAY_MS < TAPER_DAYS;
+		out.push(`Your ${eventLabel(e, e.kind).toLowerCase()} on ${shortDate(e.date)} is ${tapering ? 'after this week, and its taper has started: lifting is already lighter' : 'not in this week yet'}.`);
+	}
+	return out;
 }
 
 export function toRoutineBody(exercises: HevyRoutine['exercises'], title: string, notes: string): object {

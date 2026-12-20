@@ -14,13 +14,16 @@
 				: `${c.title}: ${c.softened} set${c.softened === 1 ? '' : 's'} no longer to failure`;
 </script>
 
-{#each week.later as line, i (i)}<p class="muted">{line}</p>{/each}
+{#each week.outside as line, i (i)}<p class="muted">{line}</p>{/each}
+{#if week.days.some((d) => d.labels.length)}
+	<p class="muted legend">The tags count days to your competition: <strong>MD</strong> is match day, <strong>MD-1</strong> the day before, <strong>MD+1</strong> the day after (race day and comp day work the same way). A day between two competitions carries both.</p>
+{/if}
 <ol class="plan">
 	{#each week.days as day (day.weekday)}
 		{const lift = $derived(day.lift)}
 		{const sport = $derived(day.events)}
 		<li class={['card', !lift && sport.length === 0 && !day.free && 'rest']}>
-			<h3>{day.name}</h3>
+			<h3>{day.name}{#each day.labels as label (label)}<span class="md">{label}</span>{/each}</h3>
 			{#if !lift && sport.length === 0 && !day.free}
 				<p class="muted">Rest</p>
 			{/if}
@@ -44,21 +47,21 @@
 				{#if lift.moved || lift.trimmed || lift.notes.length}
 					<details class="why">
 						<summary>Why?</summary>
-						{#if lift.moved?.rule}<RuleDetail rule={lift.moved.rule} />{/if}
+						{#if lift.moved?.rule}<RuleDetail rule={lift.moved.rule} sports={week.sports} />{/if}
 						{#if lift.trimmed}
 							<ul class="changes">
 								{#each lift.trimmed.changes as c, i (i)}<li>{changeLine(c)}</li>{/each}
 							</ul>
 							<p>{lift.trimmed.steps.join(' ')}</p>
-							{#if lift.trimmed.rule}<RuleDetail rule={lift.trimmed.rule} />{/if}
+							{#if lift.trimmed.rule}<RuleDetail rule={lift.trimmed.rule} sports={week.sports} />{/if}
 							{#each lift.trimmed.more as extra, i (i)}
 								<p>{extra.text}</p>
-								{#if extra.rule}<RuleDetail rule={extra.rule} />{/if}
+								{#if extra.rule}<RuleDetail rule={extra.rule} sports={week.sports} />{/if}
 							{/each}
 						{/if}
 						{#each lift.notes as note, i (i)}
 							<p>{note.headline}. {note.detail}</p>
-							<RuleDetail rule={note.rule} />
+							<RuleDetail rule={note.rule} sports={week.sports} />
 						{/each}
 					</details>
 				{/if}
@@ -81,7 +84,7 @@
 			<details class="why">
 				<summary>Why?</summary>
 				<p>{tip.text} A suggestion only: Matchweek never adds exercises to your routines.</p>
-				<RuleDetail rule={tip.rule} />
+				<RuleDetail rule={tip.rule} sports={week.sports} />
 			</details>
 		{/each}
 	</section>

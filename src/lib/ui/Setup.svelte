@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { profileOf } from '../engine/sports';
-	import type { LowerLoad, Needs, Place, Sport, Weekday } from '../engine/types';
+	import { DISTANCES, profileOf } from '../engine/sports';
+	import type { Distance, LowerLoad, Needs, Place, Sport, Weekday } from '../engine/types';
 	import { clock, DAY_LONG, parseClock, SPORT_LABEL, SPORTS, type Schedule } from '../schedule';
 
 	let {
@@ -100,8 +100,11 @@
 			const startMinute = parseClock(d.time);
 			return d.on && startMinute !== undefined ? [{ id: `d${i}`, weekday: i as Weekday, startMinute, place: d.place }] : [];
 		});
-		const clean = events.map(({ levels, durationMinutes, big, key: _key, keyUntil: _until, date, ...e }) => ({
+		const clean = events.map(({ levels, durationMinutes, big, key: _key, keyUntil: _until, date, distance, doubles, name, ...e }) => ({
 			...e,
+			...(e.sport === 'other' && name?.trim() ? { name: name.trim().slice(0, 30) } : {}),
+			...(doubles && e.sport === 'tennis' ? { doubles: true } : {}),
+			...(distance && e.sport === 'running' && e.kind === 'match' ? { distance } : {}),
 			...(date ? { date, weekday: weekdayOf(date) } : {}),
 			// The big one holds until it starts: a dated one by its date, a weekly one until its next occurrence.
 			...(big && e.kind === 'match' ? (date ? { key: true } : { keyUntil: nextOccurrence(e.weekday, e.startMinute).getTime() }) : {}),
@@ -122,7 +125,7 @@
 
 {#if step === 1}
 	<section class="setup" aria-labelledby="s1">
-		<h2 id="s1">When do you play, race or fight?</h2>
+		<h2 id="s1">When do you play, race or compete?</h2>
 		<p class="muted">{events.length ? 'Your matches and practices in a normal week.' : 'Add your matches and practices in a normal week.'}</p>
 		{#each events as event, i (event.id)}
 			{const words = $derived(profileOf(event))}
@@ -171,13 +174,29 @@
 				<label>Starts
 					<input type="time" required value={clock(event.startMinute)} onchange={(e) => (event.startMinute = parseClock(e.currentTarget.value) ?? event.startMinute)} />
 				</label>
-				<label>Length (min)
+				{#if event.sport === 'tennis'}
+					<label>Format
+						<select value={event.doubles ? 'doubles' : 'singles'} onchange={(e) => (event.doubles = e.currentTarget.value === 'doubles' ? true : undefined)}>
+							<option value="singles">Singles</option>
+							<option value="doubles">Doubles (lighter)</option>
+						</select>
+					</label>
+				{/if}
+				{#if event.sport === 'running' && event.kind === 'match'}
+					<label>Distance
+						<select value={event.distance ?? ''} onchange={(e) => (event.distance = (e.currentTarget.value || undefined) as Distance | undefined)}>
+							<option value="">Other or not sure</option>
+							{#each Object.entries(DISTANCES) as [value, d] (value)}<option {value}>{d.label}</option>{/each}
+						</select>
+					</label>
+				{/if}
+				<label>{event.sport === 'running' && event.kind === 'match' ? 'Finish time (min)' : 'Length (min)'}
 					<input
 						type="number"
 						inputmode="numeric"
 						min="15"
 						max="600"
-						placeholder={String(words.minutes)}
+						placeholder={String(event.sport === 'running' && event.kind === 'match' && event.distance ? DISTANCES[event.distance].minutes : words.minutes)}
 						value={event.durationMinutes ?? ''}
 						onchange={(e) => (event.durationMinutes = Number(e.currentTarget.value) || undefined)}
 					/>
@@ -185,7 +204,7 @@
 				{#if event.kind === 'practice'}
 					<label>Effort
 						<select value={event.easy ? 'easy' : 'hard'} onchange={(e) => (event.easy = e.currentTarget.value === 'easy' ? true : undefined)}>
-							<option value="hard">Hard</option>
+							<option value="hard">{words.dayWord === 'race day' ? 'Hard (intervals, tempo, long)' : 'Hard'}</option>
 							<option value="easy">Easy (no limit on lifting)</option>
 						</select>
 					</label>
@@ -200,6 +219,10 @@
 					</label>
 				{/if}
 				{#if event.sport === 'other'}
+					<label>What is it called? (optional)
+						<input type="text" maxlength="30" placeholder="e.g. Rugby" value={event.name ?? ''} oninput={(e) => (event.name = e.currentTarget.value)} />
+					</label>
+					<p class="muted levels-head">How hard does it load each area? The plan uses these four answers, not the name.</p>
 					<div class="levels">
 						{#each ['legs', 'upper', 'trunk', 'jump'] as const as key (key)}
 							<label>{REGION[key]}

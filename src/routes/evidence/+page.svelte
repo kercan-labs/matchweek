@@ -6,9 +6,11 @@
 	const sources = Object.entries(SOURCES).sort(([a], [b]) => a.localeCompare(b));
 
 	const HOURS: Record<string, string> = {
-		football: '72', fiveaside: '48', basketball: '24 (48 is more comfortable)', volleyball: '24', handball: '48', tennis: '48', padel: '24',
-		running: '24 after intervals or a race up to 10 km, 72 after a half marathon, 168 after a marathon',
-		cycling: '24 (48 after rides over 4 h)', swimming: '24', striking: '48', grappling: '48'
+		football: '48, and only a moderate session until 72', fiveaside: '48', basketball: '24, and only a moderate session until 48', volleyball: '24', handball: '48',
+		tennis: '24 (48 after a singles match over 2.5 h); upper body 24 after singles',
+		padel: '24',
+		running: '24 after a 5K, 48 after a 10K, 72 after a half marathon, 7 days after a marathon (no leg work in the first 3) with a moderate second week, 14 days after an ultra',
+		cycling: '24 (48 after rides over 4 h)', swimming: 'none for legs; upper body 24', grappling: '48, upper body too'
 	};
 	const profiles = Object.entries(SPORT_PROFILES).map(([key, p]) => ({ ...p, hours: HOURS[key] }));
 </script>
@@ -41,16 +43,16 @@
 
 	<h2>Rules</h2>
 	<div class="table-scroll">
-		<table>
+		<table class="stack">
 			<thead><tr><th scope="col">Rule</th><th scope="col">What the app applies</th><th scope="col">Sports</th><th scope="col">Evidence</th><th scope="col">Who was studied</th></tr></thead>
 			<tbody>
 				{#each rules as [id, rule] (id)}
 					<tr id={id}>
 						<th scope="row">{id}</th>
-						<td>{rule.text}</td>
-						<td>{rule.sports}</td>
-						<td>{rule.strength}</td>
-						<td>{rule.caveat} <span class="muted">Sources: {rule.sources.join(', ')}.</span></td>
+						<td data-label="What the app applies">{rule.text}</td>
+						<td data-label="Sports">{rule.sports}</td>
+						<td data-label="Evidence">{rule.strength}</td>
+						<td data-label="Who was studied">{rule.caveat} <span class="muted">Sources: {rule.sources.join(', ')}.</span></td>
 					</tr>
 				{/each}
 			</tbody>
@@ -62,7 +64,7 @@
 	<p>Each sport is described by how hard it is on four regions, from 0 (none) to 3 (high). The rules read these levels, not the sport's name. No paper scores sports this way: the levels are the app's reading of match-demand, fatigue and injury-site studies, and several rest on judgement. The hours are app defaults. Sources per sport are in the <a href="https://github.com/kercan-labs/matchweek/blob/main/docs/evidence.md" rel="noopener noreferrer">evidence document</a>.</p>
 	<div class="table-scroll">
 		<table>
-			<thead><tr><th scope="col">Sport</th><th scope="col">Legs</th><th scope="col">Shoulder, upper body</th><th scope="col">Trunk, lower back</th><th scope="col">Jump, sprint</th><th scope="col">Hours before hard leg work (applied after competitions)</th></tr></thead>
+			<thead><tr><th scope="col">Sport</th><th scope="col">Legs</th><th scope="col">Shoulder, upper body</th><th scope="col">Trunk, lower back</th><th scope="col">Jump, sprint</th><th scope="col">Hours before hard gym work (applied after competitions)</th></tr></thead>
 			<tbody>
 				{#each profiles as p (p.label)}
 					<tr><th scope="row">{p.label}</th><td>{p.legs}</td><td>{p.upper}</td><td>{p.trunk}</td><td>{p.jump}</td><td>{p.hours}</td></tr>

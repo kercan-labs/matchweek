@@ -58,7 +58,7 @@
 	</p>
 	<PlanView {week} />
 	<p>
-		<button type="button" class="link" onclick={() => (schedule = { ...schedule, lightUntil: week.load.lighterOn ? 0 : DEMO_NOW + 7 * 86_400_000 })}>
+		<button type="button" class="link" onclick={() => (schedule = { ...schedule, lightUntil: week.load.lighterOn ? 0 : week.until })}>
 			{week.load.lighterOn ? 'Back to the normal week' : 'Make this a lighter week (deload)'}
 		</button>
 	</p>

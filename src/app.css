@@ -185,6 +185,8 @@ button.link.small { font-size: inherit; }
 .plan .card.rest p { margin: 0; }
 .plan h3 { margin: 0 0 0.4rem; font-size: 1rem; }
 .plan .card.rest h3 { margin: 0; color: var(--muted); }
+.plan h3 .md { margin-left: 0.5rem; font-size: 0.78rem; font-weight: 600; color: var(--muted); background: var(--surface-2); border-radius: 999px; padding: 0.1rem 0.55rem; white-space: nowrap; vertical-align: 0.08em; }
+.plan h3 .md + .md { margin-left: 0.3rem; }
 .plan .line { display: grid; grid-template-columns: auto 1fr auto; align-items: baseline; gap: 0.6rem; padding: 0.3rem 0; }
 .plan .when { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .plan .what { font-weight: 700; overflow-wrap: anywhere; }
@@ -236,3 +238,15 @@ details.panel[open] { padding-bottom: 0.75rem; }
 
 .range { margin: -0.4rem 0 0.75rem; }
 .banner .secondary { margin-top: 0.5rem; }
+
+/* On a phone a wide table becomes one card per row, each cell under its own label. */
+@media (max-width: 640px) {
+	table.stack thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+	table.stack, table.stack tbody, table.stack tr, table.stack th, table.stack td { display: block; width: auto; }
+	table.stack tr { border: 1px solid var(--line, #d9d9d9); border-radius: 8px; padding: 0.6rem 0.75rem; margin-bottom: 0.75rem; }
+	table.stack th[scope='row'], table.stack td { border: 0; padding: 0.15rem 0; }
+	table.stack th[scope='row'] { font-size: 1.05rem; }
+	table.stack td::before { content: attr(data-label); display: block; font-size: 0.78rem; font-weight: 600; opacity: 0.7; margin-top: 0.45rem; }
+}
+.legend { margin: 0.25rem 0 0.75rem; }
+.levels-head { margin: 0.5rem 0 0.25rem; }

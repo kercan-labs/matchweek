@@ -114,7 +114,7 @@ describe('the persona week: as few changes as possible', () => {
 
 	it('sends the whole week, each session under its own day, and marks what changed', () => {
 		expect(week.sends).toHaveLength(week.lifts);
-		expect(week.sends.find((s) => s.routineId === 'wed')).toMatchObject({ changed: true, newTitle: 'Wed · MD-1 · Lower (lighter)' });
+		expect(week.sends.find((s) => s.routineId === 'wed')).toMatchObject({ changed: true, newTitle: 'Wed · MD+1 / MD-1 · Lower (lighter)' });
 		expect(week.sends.find((s) => s.routineId === 'tue')).toMatchObject({ changed: false, newTitle: 'Tue · MD · Upper A' });
 	});
 });
@@ -145,7 +145,7 @@ describe('a session is only ever moved to a day no rule objects to', () => {
 		}
 	});
 
-	it('moves the leg day when a clear gym day exists, with the one swap that needs', () => {
+	it('moves the leg day when a clear gym day exists, with the swaps that needs', () => {
 		const allGym = { ...schedule, slots: schedule.slots.map((s) => ({ ...s, place: 'gym' as const })) };
 		const week = build(allGym);
 		// Saturday is the only day far enough from both matches for a full leg session.
@@ -153,6 +153,9 @@ describe('a session is only ever moved to a day no rule objects to', () => {
 		expect(card(week, 'Lower').badge).toBe('moved');
 		const moved = week.days.filter((d) => d.lift?.moved).map((d) => d.lift!.title);
 		expect(moved.sort()).toEqual(['Home Upper + Core', 'Lower']);
+		// The shoulder session stays on the volleyball morning, brought just under the high-volume line (R25).
+		expect(week.days.find((d) => d.lift?.title === 'Upper B')!.name).toBe('Thursday');
+		expect(card(week, 'Upper B').trimmed!.rule).toBe('R25');
 		expect(card(week, 'Home Upper + Core').moved!.text).toContain('to make room for Lower');
 	});
 });
@@ -173,7 +176,7 @@ describe('the big one (R12), one-off dated events and easy practices', () => {
 		const week = at(race('2027-01-09'));
 		expect(week.days[5].events.map((e) => e.label)).toEqual(['Running race · 9 Jan']);
 		expect(week.range).toBe('Mon 4 – Sun 10 Jan');
-		expect(at(race('2027-01-16')).later).toEqual(['Your running race on 16 Jan is not in this week yet.']);
+		expect(at(race('2027-01-16')).outside).toEqual(['Your running race on 16 Jan is after this week, and its taper has started: lifting is already lighter.']);
 		for (const id of ['mon', 'tue', 'thu']) {
 			const cut = 1 - sets(week, id) / original(id);
 			expect(cut, id).toBeGreaterThanOrEqual(0.3);

@@ -11,8 +11,9 @@ export function weekMinute(weekday: Weekday, minuteOfDay: number): number {
 	return weekday * DAY_MINUTES + minuteOfDay;
 }
 
+/** Start of a session in minutes since Monday 00:00 of the planned week; negative or past the week for a one-off session outside it. */
 export function eventStart(event: SportEvent): number {
-	return weekMinute(event.weekday, event.startMinute);
+	return weekMinute(event.weekday, event.startMinute) + (event.week ?? 0) * WEEK_MINUTES;
 }
 
 export function eventEnd(event: SportEvent): number {
@@ -41,4 +42,19 @@ export function wholeHours(minutes: number): number {
 /** Calendar days from the lift to the event: 0 = same day, 1 = the next day. */
 export function daysUntilEvent(slot: LiftSlot, event: SportEvent): number {
 	return (((event.weekday - slot.weekday) % 7) + 7) % 7;
+}
+
+/**
+ * Calendar days between a lifting day and a session, counted the way the rules see them.
+ * A weekly session comes round again, so it is always both ahead and behind. A one-off session
+ * is on one date: `undefined` when it lies on the other side of the lift.
+ */
+export function dayGap(slot: Pick<LiftSlot, 'weekday'>, event: SportEvent, direction: 'before' | 'after'): number | undefined {
+	if (event.date === undefined) {
+		const ahead = (((event.weekday - slot.weekday) % 7) + 7) % 7;
+		return direction === 'before' ? ahead : (7 - ahead) % 7;
+	}
+	const ahead = event.weekday + 7 * (event.week ?? 0) - slot.weekday;
+	if (direction === 'before') return ahead >= 0 ? ahead : undefined;
+	return ahead <= 0 ? -ahead : undefined;
 }

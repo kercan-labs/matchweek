@@ -1,4 +1,4 @@
-import { isJumpExercise, isLegAccessory, isLegLoad, isOverheadExercise } from './engine/classify';
+import { isCalfWork, isJumpExercise, isLegAccessory, isLegLoad, isOverheadExercise, isShoulderLoad, isUpperAccessory } from './engine/classify';
 import type { RoutineSet, TrimAction } from './engine/types';
 
 /**
@@ -43,6 +43,10 @@ export function engineSets(sets: readonly TrimSet[]): RoutineSet[] {
 
 const working = (sets: readonly TrimSet[]) => sets.filter((s) => s.type !== 'warmup').length;
 
+/** Pulling, grip and elbow-flexor work: what a grappler's hands and forearms are needed for. */
+const PULL_MUSCLES = new Set(['biceps', 'forearms', 'lats', 'upper_back', 'traps']);
+const isPulling = (title: string, muscle: string): boolean => PULL_MUSCLES.has(muscle) || /\b(curl|row|pull|chin|hang|carry|deadlift|shrug)/i.test(title);
+
 export function trimExercises<E extends TrimExercise>(
 	exercises: readonly E[],
 	muscles: Readonly<Record<string, string>>,
@@ -60,12 +64,13 @@ export function trimExercises<E extends TrimExercise>(
 	// Cutting leg work down: accessory exercises go first and go completely, then the main
 	// lifts come down to three sets, then to two, then the last main lifts go. One stays.
 	const keepLegs = new Map<number, number>();
-	if (cap?.kind === 'cap-leg-sets') {
-		const to = Math.max(MIN_SETS, cap.to);
-		const legs = exercises
-			.map((e, i) => ({ i, e, muscle: muscles[e.exercise_template_id] ?? 'other' }))
-			.filter(({ e, muscle }) => !isJumpExercise(e.title) && isLegLoad(e.title, muscle, engineSets(e.sets)))
-			.map(({ i, e }) => ({ i, accessory: isLegAccessory(e.title), keep: half(working(e.sets)) }));
+	const capGroup = (legs: { i: number; accessory: boolean; keep: number }[], limit: number) => {
+		if (limit <= 0) {
+			// No leg work at all (the first days after a marathon): every exercise of the group goes.
+			for (const l of legs) keepLegs.set(l.i, 0);
+			return;
+		}
+		const to = Math.max(MIN_SETS, limit);
 		let total = legs.reduce((n, l) => n + l.keep, 0);
 		const kept = () => legs.filter((l) => l.keep > 0);
 		const drop = (l: (typeof legs)[number]) => {
@@ -85,6 +90,30 @@ export function trimExercises<E extends TrimExercise>(
 		lower(MIN_SETS);
 		for (const l of [...legs].reverse()) if (total > to && l.keep > 0 && kept().length > 1) drop(l);
 		for (const l of legs) keepLegs.set(l.i, l.keep);
+	};
+	const muscleOf = (e: E) => muscles[e.exercise_template_id] ?? 'other';
+	if (cap?.kind === 'cap-leg-sets') {
+		capGroup(
+			exercises
+				.map((e, i) => ({ i, e, muscle: muscleOf(e) }))
+				// Around running, calf work counts with the legs and, as accessory work, goes first.
+				.filter(({ e, muscle }) => (!isJumpExercise(e.title) && isLegLoad(e.title, muscle, engineSets(e.sets))) || (cap.calves === true && isCalfWork(e.title, muscle)))
+				.map(({ i, e, muscle }) => ({ i, accessory: isLegAccessory(e.title) || muscle === 'calves', keep: half(working(e.sets)) })),
+			cap.to
+		);
+	}
+	// The same for the shoulders and arms on the day of a competition. Cuff and scapular prehab is not load and stays.
+	const capUpper = trims.find((t) => t.kind === 'cap-upper-sets');
+	const softenUpper = capUpper !== undefined || trims.some((t) => t.kind === 'no-upper-failure');
+	if (capUpper?.kind === 'cap-upper-sets') {
+		capGroup(
+			exercises
+				.map((e, i) => ({ i, e, muscle: muscleOf(e) }))
+				.filter(({ e, muscle }) => isShoulderLoad(e.title, muscle))
+				// Before grappling, pulling and arm-flexor work goes first: grip is what the day needs.
+				.map(({ i, e, muscle }) => ({ i, accessory: capUpper.pullFirst ? isPulling(e.title, muscle) : isUpperAccessory(e.title, muscle), keep: half(working(e.sets)) })),
+			capUpper.to
+		);
 	}
 
 	// A lighter week or a taper means about half the work (R12, R20: 40–60% fewer sets). Halving
@@ -116,7 +145,7 @@ export function trimExercises<E extends TrimExercise>(
 		let keep = half(before);
 		if (dropWhole.has(index)) keep = 0;
 		else if (jump && dropJumps) keep = 0;
-		else if (leg && keepLegs.has(index)) keep = keepLegs.get(index) as number;
+		else if (keepLegs.has(index)) keep = keepLegs.get(index) as number;
 		else if (halveOverhead && !lighter && isOverheadExercise(muscle, exercise.title)) {
 			keep = Math.max(Math.min(before, MIN_SETS), before - Math.floor(before / 2));
 		}
@@ -136,7 +165,7 @@ export function trimExercises<E extends TrimExercise>(
 			}
 			if (kept >= keep) continue;
 			kept += 1;
-			if (((leg && noFailure) || lighter) && (set.type === 'failure' || set.type === 'dropset')) {
+			if (((leg && noFailure) || lighter || (softenUpper && isShoulderLoad(exercise.title, muscle))) && (set.type === 'failure' || set.type === 'dropset')) {
 				softened += 1;
 				sets.push({ ...set, type: 'normal' });
 			} else {

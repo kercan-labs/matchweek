@@ -21,6 +21,36 @@ const ACTIVATION_PATTERN =
 
 export const isLegMuscle = (muscle: string): boolean => LEG_MUSCLES.has(muscle);
 
+/** Muscle groups of the shoulder girdle and arms: what hitting, throwing, pulling and gripping sports load. */
+const SHOULDER_MUSCLES = new Set(['chest', 'lats', 'upper_back', 'traps', 'shoulders', 'biceps', 'triceps', 'forearms']);
+
+/**
+ * Rotator-cuff and scapular prehab. Light by design and the one thing shoulder-prevention trials
+ * ask for (R15), so it is never counted as upper-body load and never cut.
+ */
+const CUFF_PATTERN = /external rotation|internal rotation|face pull|y[- ]?t[- ]?w|pull[- ]?apart|scap|cuff|band dislocat/i;
+export const isCuffWork = (title: string): boolean => CUFF_PATTERN.test(title);
+
+/** Whether an exercise counts toward shoulder and arm load before a competition in a sport that loads them. */
+export function isShoulderLoad(title: string, muscle: string): boolean {
+	return SHOULDER_MUSCLES.has(muscle) && !CUFF_PATTERN.test(title) && !ACTIVATION_PATTERN.test(title);
+}
+
+/** Calf work. Left out of leg load in general (see LEG_MUSCLES), counted around running. */
+export const isCalfWork = (title: string, muscle: string): boolean => muscle === 'calves' && !JUMP_PATTERN.test(title) && !ACTIVATION_PATTERN.test(title);
+
+/** App defaults, like the leg thresholds: an upper-body session is light up to this many working sets with none to failure. */
+export const LIGHT_MAX_UPPER_SETS = 6;
+/** ... and high-volume from this many. */
+export const HIGH_UPPER_SETS = 12;
+
+export function upperLoadOf(sets: number, failureSets: number): LowerLoad {
+	if (sets === 0) return 'none';
+	if (sets >= HIGH_UPPER_SETS) return 'high';
+	if (failureSets > 0) return sets > LIGHT_MAX_UPPER_SETS ? 'high' : 'hard';
+	return sets <= LIGHT_MAX_UPPER_SETS ? 'light' : 'hard';
+}
+
 /**
  * Whether an exercise counts toward leg load for match-day freshness.
  * Not counted: jumps (tracked separately), activation and core drills, and glute work done
@@ -88,6 +118,11 @@ export function fitsPlace(needs: Needs | undefined, place: Place | undefined, ha
 const LEG_ACCESSORY = /\b(extension|curl|calf|raise|adduct|abduct|kickback|clamshell)/i;
 export const isLegAccessory = (title: string): boolean => LEG_ACCESSORY.test(title) && !/nordic/i.test(title);
 
+/** Single-joint upper-body work: the first to go when an upper-body session is cut down. Presses, rows and pulls stay longest. */
+const UPPER_ACCESSORY = /\b(curl|pushdown|push down|extension|raise|fly|flye|kickback|skull|shrug|pullover|pec deck|butterfly|crossover)/i;
+export const isUpperAccessory = (title: string, muscle: string): boolean =>
+	UPPER_ACCESSORY.test(title) || muscle === 'biceps' || muscle === 'triceps' || muscle === 'forearms';
+
 /** A body area counts as trained by a routine from this many working sets. */
 export const AREA_MIN_SETS = 6;
 
@@ -101,6 +136,9 @@ export function profileRoutine(routine: RoutineInput): RoutineProfile {
 	let upperSets = 0;
 	let totalSets = 0;
 	let trunkSets = 0;
+	let shoulderSets = 0;
+	let shoulderFailureSets = 0;
+	let calfSets = 0;
 	let needs: Needs = 'body';
 
 	for (const exercise of routine.exercises) {
@@ -127,6 +165,11 @@ export function profileRoutine(routine: RoutineInput): RoutineProfile {
 		if ((muscle === 'lower_back' || muscle === 'abdominals') && !ACTIVATION_PATTERN.test(exercise.title)) {
 			trunkSets += working.filter((s) => s.weightKg === undefined || (s.weightKg !== null && s.weightKg > 0)).length;
 		}
+		if (isCalfWork(exercise.title, muscle)) calfSets += count;
+		if (isShoulderLoad(exercise.title, muscle)) {
+			shoulderSets += count;
+			shoulderFailureSets += working.filter((s) => s.type === 'failure' || s.type === 'dropset').length;
+		}
 		if (!NON_UPPER.has(muscle)) {
 			upperSets += count;
 			addArea(AREA[muscle], count);
@@ -146,6 +189,10 @@ export function profileRoutine(routine: RoutineInput): RoutineProfile {
 		upperSets,
 		totalSets,
 		trunkSets,
+		shoulderSets,
+		shoulderFailureSets,
+		upperLoad: upperLoadOf(shoulderSets, shoulderFailureSets),
+		calfSets,
 		groups: [...areaSets].filter(([, n]) => n >= AREA_MIN_SETS).map(([area]) => area)
 	};
 }

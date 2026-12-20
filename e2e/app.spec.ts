@@ -28,7 +28,8 @@ async function generate(page: Page) {
 	await page.getByRole('button', { name: 'Next: lifting days' }).click();
 	await page.getByRole('button', { name: 'Next: your week' }).click();
 	await page.getByRole('button', { name: 'Generate my week' }).click();
-	await expect(page.getByRole('heading', { name: 'Your week', exact: true })).toBeVisible();
+	// From Sunday evening, once the week's last session is over, the plan shown is next week's.
+	await expect(page.getByRole('heading', { name: /^(Your|Next) week$/ })).toBeVisible();
 }
 
 const dayCard = (page: Page, day: string) => page.locator('ol.plan > li').filter({ has: page.getByRole('heading', { name: day }) });
@@ -94,7 +95,7 @@ test('the setup keeps exactly what was chosen, and it can be changed later', asy
 
 	await expect(dayCard(page, 'Tuesday').getByText('5-a-side / futsal match')).toBeVisible();
 	await expect(dayCard(page, 'Thursday').getByText('21:30')).toBeVisible();
-	await expect(dayCard(page, 'Thursday').getByText('Volleyball match')).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText('Volleyball match', { exact: true })).toBeVisible();
 	// The barbell leg day never goes to the home day.
 	await expect(dayCard(page, 'Saturday').getByText('Legs')).toHaveCount(0);
 
@@ -143,7 +144,7 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 	type W = { method: string; path: string; body: { routine: { title: string; folder_id?: number; exercises: { exercise_template_id: string; sets: { type: string }[] }[] } } };
 	let writes: W[] = await control('writes');
 	expect(writes.map((w) => `${w.method} ${w.path}`)).toEqual(['POST /v1/routine_folders', 'POST /v1/routines', 'POST /v1/routines', 'POST /v1/routines']);
-	expect(writes.slice(1).map((w) => w.body.routine.title)).toEqual(['Wed · MD-1 · Legs (lighter)', 'Tue · MD · Push', 'Thu · MD · Pull']);
+	expect(writes.slice(1).map((w) => w.body.routine.title)).toEqual(['Wed · MD+1 / MD-1 · Legs (lighter)', 'Tue · MD · Push', 'Thu · MD · Pull']);
 	expect(writes.slice(1).every((w) => w.body.routine.folder_id === 1)).toBe(true);
 	const routine = writes[1].body.routine;
 	expect(routine.exercises.map((e) => e.exercise_template_id)).toEqual(['SQ', 'RDL']);
@@ -199,9 +200,10 @@ test('a free Hevy account: what fits is copied, the rest is left to the original
 	// Three routines of her own and room for one more: the lighter leg day gets it.
 	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
 	await expect(page.getByText('Not sent to Hevy.')).toHaveCount(0);
-	const summary = page.getByRole('status').filter({ hasText: 'Sent to Hevy' });
+	const summary = page.getByRole('status').filter({ hasText: 'sent to Hevy' });
+	await expect(summary.getByText('1 of 3 sessions sent to Hevy')).toBeVisible();
 	await expect(summary.getByRole('listitem')).toHaveText(['Wed · MD-1 · Legs (lighter)', 'Tuesday: Push', 'Thursday: Pull']);
-	await expect(summary.getByText('Use your own routine for these sessions')).toBeVisible();
+	await expect(summary.getByText('Not copied: do these from your own routines.')).toBeVisible();
 	const all: { title: string; folder_id: number | null }[] = await control('routines?name=gina');
 	expect(all.filter((r) => r.folder_id === 1).map((r) => r.title)).toEqual(['Wed · MD-1 · Legs (lighter)']);
 
