@@ -8,11 +8,23 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+    # No major version bumps for now; revisit after 20 Jan 2027.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    # No major version bumps for now; revisit after 20 Jan 2027.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    # No major version bumps for now; revisit after 20 Jan 2027.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
