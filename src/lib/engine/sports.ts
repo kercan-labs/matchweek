@@ -118,12 +118,15 @@ export function hoursAfter(event: SportEvent): { conflict: number; caution: numb
 			return same(48);
 		case 'basketball':
 			return { conflict: 24, caution: 48 };
-		case 'volleyball':
 		case 'padel':
+			// A match costs the legs little; a long day of play (a long match, two matches, a tournament) gets two days (R8).
+			return same(minutes > LONG_PADEL_MINUTES ? 48 : 24);
+		case 'volleyball':
 		case 'swimming':
 			return same(24);
 		case 'cycling':
-			return same(minutes > 240 ? 48 : 24);
+			// A steady race: a day. A sprint-heavy one, or more than four hours at race effort: two (R23).
+			return same(event.sprint || minutes > LONG_RIDE_MINUTES ? 48 : 24);
 		case 'running': {
 			// By the distance when the runner named it; otherwise by the length: up to about 10 km, a half marathon, a marathon.
 			const distance = distanceOf(event) ?? (minutes <= 90 ? undefined : minutes <= 180 ? 'half' : minutes <= 360 ? 'marathon' : 'ultra');
@@ -178,6 +181,15 @@ export function upperHoursAfter(event: SportEvent): number {
 			return 0;
 	}
 }
+
+/** More padel than this in a day counts as a long day. App default: force loss grew across 45, 90 and 135 minutes of play. */
+export const LONG_PADEL_MINUTES = 120;
+/** A cycling race longer than this gets two days. App default, on judgement. */
+export const LONG_RIDE_MINUTES = 240;
+/** Before a cycling race, jump and plyometric sets stay this far out: they lowered time-trial power two days later (R27). */
+export const JUMPS_BEFORE_RACE_HOURS = 72;
+/** A hard leg session this soon after a hard ride is flagged: leg-press repetitions were down at 4 and 8 h (R27). */
+export const LEGS_AFTER_RIDE_HOURS = 8;
 
 /** A tennis match longer than this counts as a long one. App default, from the 3-hour matches in the studies. */
 export const LONG_TENNIS_MINUTES = 150;

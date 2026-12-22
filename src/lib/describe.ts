@@ -54,10 +54,12 @@ export function shortCause(finding: Finding, slot: LiftSlot, events: readonly Sp
 		case 'hard-upper-same-day':
 		case 'light-upper-too-close':
 		case 'hard-upper-before-match':
+		case 'jumps-before-race':
 			return before;
 		case 'legs-right-after-race':
 		case 'hard-legs-after-match':
 		case 'hard-upper-after-match':
+		case 'legs-soon-after-ride':
 			return `your ${what} ended ${span(h ?? 0)} earlier`;
 		case 'gym-jumps-in-court-week':
 			return 'your sport already has a lot of jumping this week';
@@ -127,6 +129,18 @@ export function describeFinding(finding: Finding, slot: LiftSlot, events: readon
 				...base,
 				headline: `Leg work ${span(h ?? 0)} after your ${what} (${after})`,
 				detail: `For the first ${span(w ?? 0)} after a race this long, strength and jump are still clearly down. No leg work is planned in that time, not even a short session: the leg exercises are left out.`
+			};
+		case 'jumps-before-race':
+			return {
+				...base,
+				headline: `Jumps ${span(h ?? 0)} before your ${what} (${before})`,
+				detail: `Jump and plyometric sets leave the muscles sore in a way riding does not, and they lowered time-trial power two days later. They stay at least ${span(w ?? 0)} away from a race; the strength exercises stay.`
+			};
+		case 'legs-soon-after-ride':
+			return {
+				...base,
+				headline: `Hard legs ${h} h after your ${what}`,
+				detail: `In the first ${w} h after a hard ride, expect fewer repetitions at your usual weight. Where you can, leave six hours or more between the two, or lift first.`
 			};
 		case 'gym-jumps-in-court-week':
 			return {

@@ -53,6 +53,7 @@ export const ScheduleSchema = z.object({
 				date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
 				key: z.boolean().optional(),
 				doubles: z.boolean().optional(),
+					sprint: z.boolean().optional(),
 				name: z.string().trim().max(30).optional(),
 				distance: z.enum(['5k', '10k', 'half', 'marathon', 'ultra']).optional()
 			}).transform((e) => (e.sport === 'striking' ? { ...e, sport: 'other' as const, levels: e.levels ?? { ...RETIRED_LEVELS.striking } } : { ...e, sport: e.sport }))

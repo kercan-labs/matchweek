@@ -12,7 +12,7 @@ export const TEAM_TOKEN = /^[A-Za-z0-9_-]{43}$/;
 export const MAX_EVENTS = 14;
 
 /** What a link carries about one session. Ids, "the big one" and anything not listed here stay with their owner. */
-const FIELDS = ['sport', 'kind', 'weekday', 'startMinute', 'durationMinutes', 'easy', 'date', 'levels', 'doubles', 'name', 'distance'] as const;
+const FIELDS = ['sport', 'kind', 'weekday', 'startMinute', 'durationMinutes', 'easy', 'date', 'levels', 'doubles', 'sprint', 'name', 'distance'] as const;
 export type Fixture = Pick<SportEvent, (typeof FIELDS)[number]>;
 
 const EventsSchema = ScheduleSchema.shape.events;
@@ -56,6 +56,7 @@ export function fixturesOf(events: readonly SportEvent[], ids: readonly string[]
 				else out.name = plain(e.name, 30);
 				if (e.sport !== 'running' || e.kind !== 'match') delete out.distance;
 				if (e.sport !== 'tennis' || e.kind !== 'match') delete out.doubles;
+				if (e.sport !== 'cycling' || e.kind !== 'match') delete out.sprint;
 				if (e.kind !== 'practice') delete out.easy;
 				return out as unknown as Fixture;
 			})
@@ -95,7 +96,7 @@ export function mergeFixtures(schedule: Schedule, fixtures: Fixtures, tag: strin
 /** "Tuesday 20:30 · Football match", or with its date for a one-off. */
 export function fixtureLine(f: Fixture): string {
 	const when = f.date ? `${f.date} (${DAY_LONG[f.weekday]})` : `${DAY_LONG[f.weekday]}s`;
-	const extra = f.kind === 'practice' && f.easy ? ', easy' : f.sport === 'tennis' && f.kind === 'match' ? (f.doubles ? ', doubles' : ', singles') : '';
+	const extra = f.kind === 'practice' && f.easy ? ', easy' : f.sport === 'tennis' && f.kind === 'match' ? (f.doubles ? ', doubles' : ', singles') : f.sprint ? ', sprint-heavy' : '';
 	const length = f.durationMinutes ? `, ${f.durationMinutes} min` : '';
 	const levels = f.sport === 'other' && f.levels ? ` (load 0 to 3: legs ${f.levels.legs}, upper body ${f.levels.upper}, trunk ${f.levels.trunk}, jumping ${f.levels.jump})` : '';
 	return `${when} ${clock(f.startMinute)} · ${eventLabel(f, f.kind)}${extra}${length}${levels}`;

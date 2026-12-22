@@ -307,3 +307,63 @@ describe('"Other sport": the user\'s own region levels', () => {
 		expect(profileOf({ sport: 'other', levels: { legs: 9, upper: -1, trunk: 1.5, jump: 3 } })).toMatchObject({ legs: 2, upper: 2, trunk: 2, jump: 3 });
 	});
 });
+
+describe('cycling and padel: rules of their own', () => {
+	const jumpsAndSquats: RoutineInput = {
+		id: 'j',
+		title: 'Workout 9',
+		exercises: [
+			{ title: 'Box Jump', primaryMuscle: 'quadriceps', sets: sets(3) },
+			{ title: 'Squat (Barbell)', primaryMuscle: 'quadriceps', sets: sets(3) }
+		]
+	};
+	const found = (routine: RoutineInput, s: LiftSlot, e: SportEvent) => evaluateSession(s, profileRoutine(routine), [e]);
+
+	it('gives a sprint-heavy race two days and a steady one a day', () => {
+		expect(hoursAfter(event('cycling', 6)).conflict).toBe(24);
+		expect(hoursAfter(event('cycling', 6, { sprint: true })).conflict).toBe(48);
+		expect(hoursAfter(event('cycling', 6, { durationMinutes: 240 })).conflict).toBe(24);
+		expect(hoursAfter(event('cycling', 6, { durationMinutes: 241 })).conflict).toBe(48);
+	});
+
+	it('gives a long day of padel two days, a match one', () => {
+		expect(hoursAfter(event('padel', 5, { durationMinutes: 120 })).conflict).toBe(24);
+		expect(hoursAfter(event('padel', 5, { durationMinutes: 180 })).conflict).toBe(48);
+		expect(upperHoursAfter(event('padel', 5, { durationMinutes: 180 }))).toBe(0);
+	});
+
+	it('takes the jump sets out within three days before a cycling race, and keeps the squats', () => {
+		// Thursday morning, race on Saturday afternoon: outside R1's two days for a light session, inside the three for jumps.
+		const race = event('cycling', 5, { startMinute: 15 * 60 });
+		const profile = profileRoutine(jumpsAndSquats);
+		const findings = evaluateSession(slot(3), profile, [race]);
+		expect(findings.map((f) => f.code)).toContain('jumps-before-race');
+		const trims = trimsFor(profile, findings);
+		expect(trims).toEqual([{ kind: 'drop-jump-sets' }]);
+		expect(evaluateSession(slot(3), applyTrims(profile, trims), [race]).map((f) => f.code)).not.toContain('jumps-before-race');
+		// Four days out, and before a ride that is not a race, the jumps stay.
+		expect(found(jumpsAndSquats, slot(0), race).map((f) => f.code)).not.toContain('jumps-before-race');
+		expect(found(jumpsAndSquats, slot(3), event('cycling', 5, { kind: 'practice' })).map((f) => f.code)).not.toContain('jumps-before-race');
+		// Only cycling has this rule.
+		expect(found(jumpsAndSquats, slot(3), event('swimming', 5)).map((f) => f.code)).not.toContain('jumps-before-race');
+	});
+
+	it('notes, and does not cut, a hard leg session in the hours after a hard ride', () => {
+		// A ride from 08:00 to 10:00 and legs at 13:00 the same day.
+		const ride = event('cycling', 2, { kind: 'practice', startMinute: 8 * 60, durationMinutes: 120 });
+		const afternoon: LiftSlot = { ...slot(2), startMinute: 13 * 60 };
+		const profile = profileRoutine(legs);
+		const notes = evaluateSession(afternoon, profile, [ride]).filter((f) => f.code === 'legs-soon-after-ride');
+		expect(notes).toHaveLength(1);
+		expect(notes[0]).toMatchObject({ rule: 'R27', severity: 'note', hours: 3, windowHours: 8 });
+		expect(trimsFor(profile, notes)).toEqual([]);
+		// Not after an easy ride, and not once eight hours have passed.
+		expect(found(legs, afternoon, { ...ride, easy: true }).map((f) => f.code)).not.toContain('legs-soon-after-ride');
+		expect(found(legs, { ...slot(2), startMinute: 19 * 60 }, ride).map((f) => f.code)).not.toContain('legs-soon-after-ride');
+	});
+
+	it('keeps the race type through saving, and only for a cycling race', () => {
+		const saved = ScheduleSchema.parse({ events: [{ id: 'a', sport: 'cycling', kind: 'match', weekday: 6, startMinute: 600, sprint: true }], slots: [], routineIds: [] });
+		expect(saved.events[0].sprint).toBe(true);
+	});
+});

@@ -40,6 +40,8 @@ export interface SportEvent {
 	key?: boolean;
 	/** Tennis: doubles, which loads less than singles. */
 	doubles?: boolean;
+	/** A cycling race with repeated all-out efforts (criterium, track, mountain bike): the legs get two days, not one. */
+	sprint?: boolean;
 	/** "Other sport" only: what the athlete calls it, used in the plan's wording. */
 	name?: string;
 	/** A running race: its distance. Sets the usual length and how long the legs get afterwards. */
@@ -155,6 +157,7 @@ export type RuleId =
 	| 'R24'
 	| 'R25'
 	| 'R26'
+	| 'R27'
 	| 'P1';
 
 /**
@@ -180,6 +183,8 @@ export type FindingCode =
 	| 'hard-upper-before-match'
 	| 'light-upper-too-close'
 	| 'hard-upper-after-match'
+	| 'jumps-before-race'
+	| 'legs-soon-after-ride'
 	| 'heavy-trunk-before-event'
 	| 'no-leg-session-in-week';
 

@@ -8,7 +8,7 @@ import {
 	slotStart,
 	wholeHours
 } from './time';
-import { hoursAfter as hoursAfterEvent, legHoursBefore, loadsLegs, noLegHoursAfter, profileOf, upperHoursAfter } from './sports';
+import { hoursAfter as hoursAfterEvent, JUMPS_BEFORE_RACE_HOURS, legHoursBefore, LEGS_AFTER_RIDE_HOURS, loadsLegs, noLegHoursAfter, profileOf, upperHoursAfter } from './sports';
 import type { Finding, LiftSlot, RoutineProfile, SportEvent, TrimAction } from './types';
 
 /** Hours before a match in which a leg session of this size is not placed (R1). */
@@ -151,6 +151,17 @@ export function evaluateSession(
 			});
 		}
 
+		// Cycling (R27): jumps before a race, and a hard leg session in the hours after a hard ride.
+		if (event.sport === 'cycling' && !event.easy) {
+			if (event.kind === 'match' && profile.jumpSets > 0 && hoursBefore < JUMPS_BEFORE_RACE_HOURS) {
+				findings.push({ rule: 'R27', severity: 'caution', code: 'jumps-before-race', eventId: event.id, hours: hoursBefore, windowHours: JUMPS_BEFORE_RACE_HOURS });
+			}
+			const flagged = findings.slice(first).some((f) => f.code === 'hard-legs-after-match');
+			if (isHard && !flagged && minutesAfter >= 0 && wholeHours(minutesAfter) < LEGS_AFTER_RIDE_HOURS) {
+				findings.push({ rule: 'R27', severity: 'note', code: 'legs-soon-after-ride', eventId: event.id, hours: wholeHours(minutesAfter), windowHours: LEGS_AFTER_RIDE_HOURS });
+			}
+		}
+
 		if (profile.overheadSets > 0 && sameDay && sport.upper >= 2 && !event.easy) {
 			findings.push({
 				rule: 'P1',
@@ -243,7 +254,7 @@ export function trimsFor(profile: RoutineProfile, findings: readonly Finding[], 
 	} else if ((profile.shoulderFailureSets ?? 0) > 0 && findings.some((f) => f.code === 'hard-upper-before-match' || f.code === 'hard-upper-after-match')) {
 		trims.push({ kind: 'no-upper-failure' });
 	}
-	if (findings.some((f) => f.code === 'gym-jumps-in-court-week') && !trims.some((t) => t.kind === 'drop-jump-sets')) {
+	if (findings.some((f) => f.code === 'gym-jumps-in-court-week' || f.code === 'jumps-before-race') && !trims.some((t) => t.kind === 'drop-jump-sets')) {
 		trims.push({ kind: 'drop-jump-sets' });
 	}
 	if (findings.some((f) => f.code === 'overhead-before-overhead-sport')) {

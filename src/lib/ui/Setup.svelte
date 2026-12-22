@@ -104,6 +104,7 @@
 			...e,
 			...(e.sport === 'other' && name?.trim() ? { name: name.trim().slice(0, 30) } : {}),
 			...(doubles && e.sport === 'tennis' ? { doubles: true } : {}),
+			sprint: e.sprint && e.sport === 'cycling' && e.kind === 'match' ? true : undefined,
 			...(distance && e.sport === 'running' && e.kind === 'match' ? { distance } : {}),
 			...(date ? { date, weekday: weekdayOf(date) } : {}),
 			// The big one holds until it starts: a dated one by its date, a weekly one until its next occurrence.
@@ -179,6 +180,14 @@
 						<select value={event.doubles ? 'doubles' : 'singles'} onchange={(e) => (event.doubles = e.currentTarget.value === 'doubles' ? true : undefined)}>
 							<option value="singles">Singles</option>
 							<option value="doubles">Doubles (lighter)</option>
+						</select>
+					</label>
+				{/if}
+				{#if event.sport === 'cycling' && event.kind === 'match'}
+					<label>Race type
+						<select value={event.sprint ? 'sprint' : 'steady'} onchange={(e) => (event.sprint = e.currentTarget.value === 'sprint' ? true : undefined)}>
+							<option value="steady">Road race, time trial or sportive</option>
+							<option value="sprint">Criterium, track or mountain bike (sprint-heavy)</option>
 						</select>
 					</label>
 				{/if}
