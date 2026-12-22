@@ -49,7 +49,16 @@ const MIGRATIONS: string[] = [
 		PRIMARY KEY (user_id, routine_id)
 	) STRICT;`,
 	// Set when Hevy refused a new routine because the account is at its routine limit (free plan).
-	`ALTER TABLE users ADD COLUMN routine_limited INTEGER NOT NULL DEFAULT 0;`
+	`ALTER TABLE users ADD COLUMN routine_limited INTEGER NOT NULL DEFAULT 0;`,
+	// A team's fixtures behind a link. The link's secret is looked up by keyed hash; the sealed copy
+	// is only for showing the link to its owner again. Gone with the owner's account.
+	`CREATE TABLE team_links (
+		user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+		token_hash TEXT NOT NULL UNIQUE,
+		token BLOB NOT NULL,
+		body TEXT NOT NULL,
+		created_at INTEGER NOT NULL
+	) STRICT;`
 ];
 
 export type Db = DatabaseSync;

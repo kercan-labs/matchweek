@@ -104,7 +104,11 @@ export class Store {
 	/** Removes the user and, through foreign keys, their sessions, schedule and cache. */
 	deleteUser(userId: number): void {
 		this.db.prepare('DELETE FROM users WHERE id = ?').run(userId);
-		// Deleted means gone from the write-ahead log too, not only from the main file.
+		this.checkpoint();
+	}
+
+	/** Deleted means gone from the write-ahead log too, not only from the main file. */
+	private checkpoint(): void {
 		try {
 			this.db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 		} catch {
@@ -155,6 +159,50 @@ export class Store {
 				 ON CONFLICT(user_id) DO UPDATE SET body = excluded.body, updated_at = excluded.updated_at`
 			)
 			.run(userId, body, now);
+	}
+
+	// ---- team fixtures behind a link -----------------------------------
+
+	/**
+	 * Puts these fixtures behind the user's team link and returns the link's secret. A user has one
+	 * link: saving again keeps its address and replaces what it shows.
+	 */
+	setTeamLink(userId: number, body: string, now = Date.now()): string {
+		const existing = this.getTeamLink(userId);
+		if (existing) {
+			this.db.prepare('UPDATE team_links SET body = ? WHERE user_id = ?').run(body, userId);
+			return existing.token;
+		}
+		const token = randomToken(32);
+		this.db
+			.prepare('INSERT INTO team_links (user_id, token_hash, token, body, created_at) VALUES (?, ?, ?, ?, ?)')
+			.run(userId, keyedHash(this.sessionKey, `team:${token}`), seal(this.encKey, token, `team:${userId}`), body, now);
+		return token;
+	}
+
+	/** The user's own link, for showing it to them again. */
+	getTeamLink(userId: number): { token: string; body: string; createdAt: number } | undefined {
+		const row = this.db.prepare('SELECT token, body, created_at FROM team_links WHERE user_id = ?').get(userId) as
+			| { token: Uint8Array; body: string; created_at: number }
+			| undefined;
+		return row ? { token: open(this.encKey, row.token, `team:${userId}`), body: row.body, createdAt: row.created_at } : undefined;
+	}
+
+	/** Switches the link off. The old address stops working at once and is never issued again. */
+	revokeTeamLink(userId: number): void {
+		this.db.prepare('DELETE FROM team_links WHERE user_id = ?').run(userId);
+		this.checkpoint();
+	}
+
+	/**
+	 * What a link shows, for whoever holds it: the fixtures and a short tag that tells links apart.
+	 * Deliberately nothing about whose link it is.
+	 */
+	teamFixtures(token: string): { body: string; tag: string } | undefined {
+		const hash = keyedHash(this.sessionKey, `team:${token}`);
+		const row = this.db.prepare('SELECT body FROM team_links WHERE token_hash = ?').get(hash) as { body: string } | undefined;
+		// The tag ends up in teammates' saved weeks, so it must not lead back to this row.
+		return row ? { body: row.body, tag: keyedHash(this.sessionKey, `team-tag:${token}`).slice(0, 10) } : undefined;
 	}
 
 	// ---- what this app created in Hevy -----------------------------------
@@ -241,6 +289,7 @@ export class Store {
 		this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
 		this.db.prepare('DELETE FROM cache WHERE fetched_at <= ?').run(now - CACHE_TTL_MS);
 		const result = this.db.prepare('DELETE FROM users WHERE last_seen_at <= ?').run(now - INACTIVE_PURGE_MS);
+		if (Number(result.changes) > 0) this.checkpoint();
 		return { users: Number(result.changes) };
 	}
 

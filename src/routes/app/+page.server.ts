@@ -1,6 +1,8 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getSender, getStore, getSync } from '#lib/server/context.ts';
-import { clearSessionCookie } from '#lib/server/cookies.ts';
+import { clearSessionCookie, clearTeamCookie, TEAM_COOKIE } from '#lib/server/cookies.ts';
+import { env } from '#lib/server/env.ts';
+import { fixtureLine, fixturesOf, readFixtures, storeFixtures, TEAM_TOKEN } from '#lib/team.ts';
 import { HevyRefused, HevyUnavailable, ReconnectRequired, WriteOutsideFolder } from '#lib/server/hevy/client.ts';
 import { PreviewStale, SendInProgress, type WeekView } from '#lib/server/send.ts';
 import type { PastSession } from '#lib/lookback.ts';
@@ -16,6 +18,14 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	const user = locals.user;
 	if (!user) redirect(303, '/');
 	getStore().touch(user.id);
+
+	// Came here from a team link and has just connected: back to the link, where they confirm adding it.
+	const invited = cookies.get(TEAM_COOKIE());
+	if (invited) {
+		clearTeamCookie(cookies);
+		// A link switched off in the meantime is simply forgotten.
+		if (TEAM_TOKEN.test(invited) && getStore().teamFixtures(invited)) redirect(303, `/team/${invited}`);
+	}
 	const sender = getSender();
 
 	let week: WeekView | null = null;
@@ -39,11 +49,46 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		sessions: sessions.map(({ routineId: _routineId, best: _best, ...rest }) => rest),
 		now: Date.now(),
 		asked: whichWeek(url.searchParams.get('week')),
-		fresh: url.searchParams.has('fresh')
+		fresh: url.searchParams.has('fresh'),
+		teamAdded: url.searchParams.get('team') === 'added',
+		team: teamLink(user.id)
 	};
 };
 
+/** The user's own team link, if they made one. */
+function teamLink(userId: number) {
+	const link = getStore().getTeamLink(userId);
+	if (!link) return null;
+	try {
+		const fixtures = readFixtures(link.body);
+		return { url: `${env().APP_ORIGIN}/team/${link.token}`, name: fixtures.name, lines: fixtures.events.map(fixtureLine) };
+	} catch {
+		return null;
+	}
+}
+
 export const actions: Actions = {
+	/**
+	 * Makes or updates the team link. Only which sessions to share and the team's name come from the
+	 * form; the sessions themselves are read from the user's saved week.
+	 */
+	share: async ({ request, locals }) => {
+		if (!locals.user) redirect(303, '/');
+		const form = await request.formData();
+		const ids = form.getAll('event').filter((v): v is string => typeof v === 'string' && v.length <= 40).slice(0, 14);
+		const fixtures = fixturesOf(getSender().schedule(locals.user.id).events, ids, String(form.get('name') ?? ''));
+		if (fixtures.events.length === 0) return fail(400, { teamError: 'Choose at least one match or practice to share.' });
+		getStore().setTeamLink(locals.user.id, storeFixtures(fixtures));
+		return { shared: true };
+	},
+
+	/** Switches the team link off. */
+	unshare: async ({ locals }) => {
+		if (!locals.user) redirect(303, '/');
+		getStore().revokeTeamLink(locals.user.id);
+		return { unshared: true };
+	},
+
 	/** Writes the week shown on the page into the Matchweek folder. The fingerprints tie the confirmation to what was shown. */
 	send: async ({ request, locals, cookies }) => {
 		if (!locals.user) redirect(303, '/');

@@ -18,6 +18,7 @@
 		Tell Matchweek when you play. It keeps your Hevy routines where they are and lightens or moves only what clashes with a
 		match, a race or a competition, with the study behind every call.
 	</p>
+	<p class="lead keep"><strong>Keep Hevy and keep your own routines:</strong> no new app, no new programme, no subscription. Free, and connected through Hevy's own sign-in.</p>
 	<p class="muted">
 		For amateur and semi-pro athletes who lift: football and 5-a-side, basketball, volleyball, handball, tennis, padel, running,
 		cycling, swimming, grappling, or your own sport described by what it loads.

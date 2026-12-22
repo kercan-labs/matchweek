@@ -22,6 +22,17 @@ export function setOauthCookie(cookies: Cookies, value: string): void {
 	cookies.set(OAUTH_COOKIE(), value, { ...base(), maxAge: 600 });
 }
 
+export const TEAM_COOKIE = () => name('mw_team');
+
+/** Remembers, while a visitor connects to Hevy, which team link they came from. Half an hour. */
+export function setTeamCookie(cookies: Cookies, token: string): void {
+	cookies.set(TEAM_COOKIE(), token, { ...base(), maxAge: 1800 });
+}
+
+export function clearTeamCookie(cookies: Cookies): void {
+	cookies.delete(TEAM_COOKIE(), base());
+}
+
 export function clearOauthCookie(cookies: Cookies): void {
 	cookies.delete(OAUTH_COOKIE(), base());
 }

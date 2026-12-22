@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { invalidateAll } from '$app/navigation';
 	import type { Schedule } from '#lib/schedule.ts';
+	import { fixtureLine } from '#lib/team.ts';
 	import LoadHistory from '#lib/ui/LoadHistory.svelte';
 	import Lookback from '#lib/ui/Lookback.svelte';
 	import PlanView from '#lib/ui/PlanView.svelte';
@@ -19,6 +20,16 @@
 	let failed = $state(false);
 	let confirmDelete = $state(false);
 	let startStep = $state(1);
+	let copied = $state(false);
+
+	async function copyLink(url: string) {
+		try {
+			await navigator.clipboard.writeText(url);
+			copied = true;
+		} catch {
+			copied = false;
+		}
+	}
 
 	const browserZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 
@@ -139,6 +150,7 @@
 		{/if}
 	</p>
 	{#if data.fresh}<p class="banner" role="status">Plan updated from Hevy just now.</p>{/if}
+	{#if data.teamAdded}<p class="banner" role="status"><strong>Your team's fixtures are in your week.</strong> Check your lifting days under "Edit my week" if this is your first plan.</p>{/if}
 	{#if week.load.lighterOn}
 		<p class="banner">
 			<strong>Lighter week is on.</strong>
@@ -192,6 +204,38 @@
 			{/if}
 		</form>
 	{/if}
+
+	<details class="panel team" open={Boolean(form && ('shared' in form || 'unshared' in form || 'teamError' in form))}>
+		<summary>Share your team's fixtures</summary>
+		{#if form && 'teamError' in form && form.teamError}<p class="banner warn" role="alert">{form.teamError}</p>{/if}
+		{#if data.team}
+			<p>{#if form && 'shared' in form}<strong>Link updated.</strong> {/if}Send this link to your teammates. It shows only the sessions below{data.team.name ? ` and the name "${data.team.name}"` : ''}: not your name, your routines or anything from Hevy.</p>
+			<div class="copy">
+				<input type="text" readonly value={data.team.url} aria-label="Team link" onfocus={(e) => e.currentTarget.select()} />
+				<button type="button" class="secondary" onclick={() => void copyLink(data.team!.url)}>{copied ? 'Copied' : 'Copy link'}</button>
+			</div>
+			<ul>{#each data.team.lines as line, i (i)}<li>{line}</li>{/each}</ul>
+			<form method="POST" action="?/unshare">
+				<button class="danger" type="submit">Switch this link off</button>
+			</form>
+			<p class="muted">Switching it off stops the link for everyone at once. Teammates who already added the fixtures keep their own copy. A new link gets a new address.</p>
+			<p><strong>Fixtures changed?</strong> Choose what the link should show now; its address stays the same.</p>
+		{:else}
+			{#if form && 'unshared' in form}<p class="banner" role="status">The link is switched off. Its address no longer works.</p>{/if}
+			<p>One player enters the team's matches and practices; everyone else opens a link, adds them to their own week and connects their own Hevy. The link shares the sessions you tick and nothing else: not your name, your routines, your lifting days or anything from Hevy.</p>
+		{/if}
+		{#if schedule.events.length}
+			<form method="POST" action="?/share" class="share">
+				{#each schedule.events as e (e.id)}
+					<label class="check"><input type="checkbox" name="event" value={e.id} checked /> {fixtureLine(e)}</label>
+				{/each}
+				<label>Team name (optional)<input type="text" name="name" maxlength="40" value={data.team?.name ?? ''} autocomplete="off" /></label>
+				<div class="actions"><button class="secondary" type="submit">{data.team ? 'Update the link' : 'Create a team link'}</button></div>
+			</form>
+		{:else}
+			<p class="muted">Add your matches under "Edit my week" first.</p>
+		{/if}
+	</details>
 
 	<LoadHistory load={week.load} />
 	<details class="panel">

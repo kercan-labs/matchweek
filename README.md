@@ -4,6 +4,8 @@ Plan your lifting week around the days you compete, with the evidence shown.
 
 Matchweek is an independent companion for [Hevy](https://www.hevyapp.com). It is for amateur and semi-pro athletes who lift **and** have a match or a race in the same week: football and 5-a-side, basketball, volleyball, handball, tennis, padel, running, cycling, swimming, grappling. You say when you compete; it arranges your own Hevy routines around those days, cuts down the session that still lands too close, and shows the rule, the strength of the evidence and the sources behind every call.
 
+**Keep Hevy and keep your own routines: no new app, no new programme, no subscription.** Other tools for athletes who lift hand you their plan and their logbook. Matchweek adapts the routines you already run, where you already log them. It is free and connects through Hevy's own sign-in (OAuth), so there is no API key to copy.
+
 Not operated, sponsored or endorsed by Hevy. Not medical advice.
 
 ## What it does
@@ -23,6 +25,7 @@ Not operated, sponsored or endorsed by Hevy. Not medical advice.
 - **Works on Hevy's free plan.** A free account holds four routines. Nobody is asked which plan they are on and the subscription is never read: with more than four routines the whole week is copied; otherwise Matchweek tries, and if Hevy says the account is full it copies only the changed sessions and lists the ones to do from your own routines. It is a summary, not an error.
 - **Knows a one-off race from a weekly match.** An event can repeat every week or sit on a date. Mark it as the big one and lifting in the two weeks before it is tapered to about half the sets at the same weight.
 - **Writes to Hevy only when you say so, and only in its own folder.** One confirmation copies the whole week into a "Matchweek" folder, each session named for its day and match day ("Wed · MD-1 · Lower body (lighter)"). Sending again updates those copies instead of adding more. Your own routines are never edited or deleted: the server records the ids of the routines it created, and before any update it reads the routine from Hevy again and refuses unless it is one of those and still in that folder.
+- **Shares a team's fixtures with one link.** One player enters the team's matches and practices and creates a link; teammates open it, add the fixtures to their own week and connect their own Hevy. The link carries the fixtures and an optional team name, nothing else: no names, no routines, nothing from Hevy. Its address is a 256-bit random value stored only as a keyed hash, and its owner can switch it off at any time.
 - **Try it without an account.** `/demo` runs the planner on a made-up athlete.
 
 There is no AI model in the loop. The plan comes from fixed rules in [`src/lib/engine`](src/lib/engine), which are plain TypeScript with tests.

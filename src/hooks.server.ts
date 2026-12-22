@@ -71,9 +71,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 		'accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), browsing-topics=()'
 	);
 	if (isSecureOrigin()) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app')) {
+	const teamLink = url.pathname.startsWith('/team/');
+	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app') || teamLink) {
 		h.set('Cache-Control', 'no-store');
 	}
+	// A team link is for the people it was sent to, not for search engines.
+	if (teamLink) h.set('X-Robots-Tag', 'noindex, nofollow');
 	return response;
 };
 

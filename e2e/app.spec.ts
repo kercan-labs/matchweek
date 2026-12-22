@@ -270,3 +270,72 @@ test('a connection revoked in Hevy signs the user out and deletes their data', a
 	await page.goto('/app');
 	await expect(page).toHaveURL(/\/$/);
 });
+
+test('a team link shares the fixtures and nothing else, and can be switched off', async ({ page, browser }) => {
+	await connectAs(page, 'teamcaptain');
+	await addEvent(page, 'Football (11-a-side)', 'Saturday', '15:00');
+	await generate(page);
+	await page.getByText("Share your team's fixtures").click();
+	await page.getByLabel('Team name (optional)').fill('Sunday League FC');
+	await page.getByRole('button', { name: 'Create a team link' }).click();
+	const link = await page.getByLabel('Team link').inputValue();
+	expect(link).toMatch(/\/team\/[A-Za-z0-9_-]{43}$/);
+
+	// A teammate who is not connected: sees the fixtures, connects their own Hevy, confirms, and has them.
+	const mateContext = await browser.newContext();
+	const mate = await mateContext.newPage();
+	const shown = await mate.goto(link);
+	expect(shown?.headers()['cache-control']).toBe('no-store');
+	expect(shown?.headers()['x-robots-tag']).toContain('noindex');
+	await expect(mate.getByRole('heading', { name: 'Sunday League FC: fixtures' })).toBeVisible();
+	await expect(mate.getByText('Saturdays 15:00 · Football match')).toBeVisible();
+	expect(await mate.content()).not.toContain('teamcaptain');
+	const raw = await mateContext.request.get(`${link}/__data.json`);
+	expect(await raw.text()).not.toContain('teamcaptain');
+	// Opening the link sets no cookie, and a link on another site cannot make the app remember a team link.
+	expect(await mateContext.cookies()).toEqual([]);
+	await mateContext.request.get(`${new URL(link).origin}/auth/login?team=${link.split('/').pop()}`, { maxRedirects: 0, headers: { 'sec-fetch-site': 'cross-site' } });
+	expect((await mateContext.cookies()).map((c) => c.name)).toEqual(['mw_oauth']);
+	// A request from another site cannot add anything either.
+	const foreign = await mateContext.request.post(`${link}?/add`, { headers: { origin: 'https://evil.example', accept: 'text/html' }, form: {}, maxRedirects: 0 });
+	expect(foreign.status()).toBe(403);
+	// Without an account nothing can be added.
+	const refused = await mateContext.request.post(`${link}?/add`, { headers: { origin: new URL(link).origin, accept: 'text/html' }, form: {}, maxRedirects: 0 });
+	expect(refused.status()).toBe(303);
+	expect(refused.headers()['location']).toBe('/');
+	await control('user?name=teammate');
+	await mate.goto(link);
+	await mate.getByRole('link', { name: 'Connect Hevy and add these' }).click();
+	await expect(mate).toHaveURL(link);
+	await mate.getByRole('button', { name: 'Add these to my week' }).click();
+	await expect(mate).toHaveURL(/\/app\?team=added$/);
+	await expect(mate.getByRole('heading', { name: 'Set up your week' })).toBeVisible();
+	const row = mate.locator('fieldset.row-card').first();
+	await expect(row.getByLabel('Sport')).toHaveValue('football');
+	await expect(row.getByLabel('Day')).toHaveValue('5');
+	await expect(mate.locator('fieldset.row-card')).toHaveCount(1);
+	// Opening the link again does not add it twice.
+	await mate.goto(link);
+	await mate.getByRole('button', { name: 'Add these to my week' }).click();
+	await expect(mate.locator('fieldset.row-card')).toHaveCount(1);
+	// The teammate's account is their own: the captain's page does not change.
+	await page.goto('/app');
+	await expect(page.getByText('Connected as teamcaptain.')).toBeAttached();
+	await expect(page.locator('fieldset.row-card')).toHaveCount(0);
+
+	// Switched off: the address is dead for everyone, and says nothing about why.
+	await page.getByText("Share your team's fixtures").click();
+	await page.getByRole('button', { name: 'Switch this link off' }).click();
+	await expect(page.getByText('The link is switched off.')).toBeVisible();
+	const gone = await mate.goto(link);
+	expect(gone?.status()).toBe(404);
+	const goneText = await mate.locator('main').innerText();
+	const never = await mate.goto(link.slice(0, -1) + (link.endsWith('A') ? 'B' : 'A'));
+	expect(never?.status()).toBe(404);
+	expect(await mate.locator('main').innerText()).toBe(goneText);
+	// A made-up "added" notice is not shown for any other value.
+	await page.goto('/app?team=x');
+	await expect(page.getByText("Your team's fixtures are in your week.")).toHaveCount(0);
+	expect((await mate.goto(link.replace(/\/team\/.*/, '/team/short')))?.status()).toBe(404);
+	await mateContext.close();
+});
