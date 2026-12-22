@@ -61,8 +61,11 @@ export function getSender(): Sender {
 }
 
 export const limits = {
-	/** Starting or finishing the Hevy connection. */
-	auth: new RateLimiter(20, 10 * 60 * 1000),
+	/**
+	 * Starting or finishing the Hevy connection. One attempt is up to four requests (start, return,
+	 * the confirm page, continue), and teammates behind one address may connect in the same minutes.
+	 */
+	auth: new RateLimiter(60, 10 * 60 * 1000),
 	/** Anything that changes state. */
 	write: new RateLimiter(60, 10 * 60 * 1000),
 	/** Everything else. */

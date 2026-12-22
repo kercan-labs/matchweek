@@ -33,6 +33,17 @@ export function clearTeamCookie(cookies: Cookies): void {
 	cookies.delete(TEAM_COOKIE(), base());
 }
 
+export const CLAIM_COOKIE = () => name('mw_claim');
+
+/** In the browser the return from Hevy arrived in: lets it continue, once, within ten minutes. */
+export function setClaimCookie(cookies: Cookies, claim: string): void {
+	cookies.set(CLAIM_COOKIE(), claim, { ...base(), maxAge: 600 });
+}
+
+export function clearClaimCookie(cookies: Cookies): void {
+	cookies.delete(CLAIM_COOKIE(), base());
+}
+
 export function clearOauthCookie(cookies: Cookies): void {
 	cookies.delete(OAUTH_COOKIE(), base());
 }

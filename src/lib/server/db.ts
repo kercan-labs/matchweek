@@ -58,7 +58,23 @@ const MIGRATIONS: string[] = [
 		token BLOB NOT NULL,
 		body TEXT NOT NULL,
 		created_at INTEGER NOT NULL
-	) STRICT;`
+	) STRICT;`,
+	// A Hevy connection in progress. The return from Hevy may arrive in another browser than the one
+	// that started it (on a phone the Hevy app hands back to the default browser), so what is needed
+	// to finish lives here, under the hash of the unguessable state, for ten minutes and one use.
+	`CREATE TABLE oauth_pending (
+		state_hash TEXT PRIMARY KEY,
+		verifier BLOB NOT NULL,
+		poll_hash TEXT NOT NULL,
+		status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','used','done')),
+		user_id INTEGER REFERENCES users(id) ON DELETE CASCADE,
+		done_ip TEXT,
+		claim_hash TEXT,
+		confirmed INTEGER NOT NULL DEFAULT 0,
+		team BLOB,
+		expires_at INTEGER NOT NULL
+	) STRICT;
+	CREATE INDEX oauth_pending_expiry ON oauth_pending(expires_at);`
 ];
 
 export type Db = DatabaseSync;

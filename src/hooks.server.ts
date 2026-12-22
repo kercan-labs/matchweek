@@ -2,21 +2,12 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { getStore, limits } from '#lib/server/context.ts';
 import { SESSION_COOKIE } from '#lib/server/cookies.ts';
 import { env, isSecureOrigin } from '#lib/server/env.ts';
+import { clientKey } from '#lib/server/ratelimit.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 const text = (status: number, body: string) =>
 	new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-
-function clientKey(event: Parameters<Handle>[0]['event']): string {
-	try {
-		const address = event.getClientAddress();
-		// One IPv6 customer holds a whole /64, so that is the unit to limit.
-		return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
-	} catch {
-		return 'unknown';
-	}
-}
 
 let lastPurge = 0;
 function purgeOccasionally(): void {
@@ -40,7 +31,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return text(403, 'Cross-site request refused.');
 	}
 
-	const bucket = url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
+	// The waiting tab asks every few seconds whether its connection is finished: that counts as reading.
+	const bucket = url.pathname === '/connect/status' ? limits.read : url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
 	if (!bucket.take(clientKey(event))) {
 		return text(429, 'Too many requests. Please wait a few minutes and try again.');
 	}
@@ -72,7 +64,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	);
 	if (isSecureOrigin()) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
 	const teamLink = url.pathname.startsWith('/team/');
-	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app') || teamLink) {
+	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app') || url.pathname.startsWith('/connect/') || teamLink) {
 		h.set('Cache-Control', 'no-store');
 	}
 	// A team link is for the people it was sent to, not for search engines.

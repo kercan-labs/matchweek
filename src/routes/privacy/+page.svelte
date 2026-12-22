@@ -29,6 +29,7 @@
 		<li><strong>A temporary copy of the Hevy data listed above</strong>, encrypted, for at most 24 hours, so the app does not re-download it on every visit.</li>
 		<li><strong>The ids of the folder and routines Matchweek created in your Hevy</strong>, so that only those are ever updated, and whether Hevy has told us your account is at its routine limit.</li>
 		<li><strong>A sign-in session</strong>, stored only as a keyed hash.</li>
+		<li><strong>A connection in progress</strong>, for at most ten minutes: a one-time code that ties Hevy's answer to your attempt, and the network address the answer arrived from, so that only a browser at that address can pick the connection up.</li>
 		<li><strong>A team link, only if you create one</strong>: the matches and practices you chose to share (sport, day, time, length) and an optional team name. Anyone who has the link can read that list. It does not contain your name, your Hevy username, your routines or your lifting days. Switch it off on the "Your week" page; it is also removed when your data is deleted.</li>
 	</ul>
 	<p>The demo uses made-up data and stores nothing.</p>
@@ -59,7 +60,7 @@
 	<p>Your data is processed to provide the service you ask for when you connect, on the basis of your consent, which you can withdraw at any time by disconnecting. Deletion is in your own hands: <strong>Disconnect &amp; delete my data</strong> on the "Your week" page removes everything at once. What is stored is listed above and shown to you in the app; to correct it, edit your week or your routines in Hevy. For any other request, open a <a href="https://github.com/kercan-labs/matchweek/issues" rel="noopener noreferrer">GitHub issue</a>. If you are in the EU or UK you can also complain to your data protection authority.</p>
 
 	<h2>Cookies</h2>
-	<p>Strictly necessary cookies only: one to keep you signed in, one that lasts ten minutes while you connect to Hevy, and, if you open a team link before connecting, one that remembers that link for thirty minutes. No others.</p>
+	<p>Strictly necessary cookies only: one to keep you signed in, one that lasts ten minutes while you connect to Hevy (and, when Hevy hands you back to a different browser, one there for ten minutes so you can continue), and, if you open a team link before connecting, one that remembers that link for thirty minutes. No others.</p>
 
 	<h2>Age</h2>
 	<p>Matchweek is for people aged 16 and over.</p>

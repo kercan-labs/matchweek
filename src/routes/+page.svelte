@@ -31,7 +31,7 @@
 		{#if data.connected}
 			<a class="button primary" href="/app">Open your week</a>
 		{:else}
-			<a class="button primary" href="/auth/login" data-sveltekit-reload>Connect Hevy</a>
+			<a class="button primary" href="/auth/login" data-sveltekit-reload rel="nofollow">Connect Hevy</a>
 		{/if}
 		<a class="button secondary" href="/demo">Try the demo: six sample athletes</a>
 	</div>

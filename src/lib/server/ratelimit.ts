@@ -1,3 +1,13 @@
+/** Who is asking, for rate limits and for matching the two ends of a connection. One IPv6 customer holds a whole /64, so that is the unit. */
+export function clientKey(event: { getClientAddress(): string }): string {
+	try {
+		const address = event.getClientAddress();
+		return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
+	} catch {
+		return 'unknown';
+	}
+}
+
 /** Fixed-window in-memory rate limiter. One process serves the app, so no shared store is needed. */
 export class RateLimiter {
 	private readonly hits = new Map<string, { count: number; resetAt: number }>();

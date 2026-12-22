@@ -339,3 +339,83 @@ test('a team link shares the fixtures and nothing else, and can be switched off'
 	expect((await mate.goto(link.replace(/\/team\/.*/, '/team/short')))?.status()).toBe(404);
 	await mateContext.close();
 });
+
+test('the return from Hevy arrives in another browser: the connection completes, and both can continue', async ({ page, browser }) => {
+	await control('user?name=phoneuser');
+	const post = { headers: { origin: 'http://localhost:4173' } };
+	// Safari: the tab where "Connect Hevy" was pressed. It gets the cookie; Hevy opens somewhere else.
+	await page.goto('/');
+	const start = await page.request.get('/auth/login', { maxRedirects: 0 });
+	const authorize = start.headers()['location'];
+	expect(start.status()).toBe(302);
+	expect(await (await page.request.post('/connect/status', post)).json()).toEqual({ state: 'pending' });
+
+	// Chrome: the default browser, where the Hevy app hands back. No cookie from the start.
+	const otherContext = await browser.newContext();
+	const other = await otherContext.newPage();
+	await other.goto(authorize);
+	await expect(other).toHaveURL(/\/auth\/done$/);
+	await expect(other.getByRole('heading', { name: 'Connected' })).toBeVisible();
+	await expect(other.getByText('phoneuser')).toBeVisible();
+	// Arriving signs nobody in.
+	expect((await otherContext.cookies()).map((c) => c.name)).toEqual(['mw_claim']);
+	expect((await otherContext.request.get('/app', { maxRedirects: 0 })).status()).toBe(303);
+
+	// The same return address a second time (a replay, or a link passed on) does nothing.
+	const callback = (await otherContext.request.get(authorize, { maxRedirects: 0 })).headers()['location'];
+	const stranger = await browser.newContext();
+	const replay = await stranger.request.get(callback, { maxRedirects: 0 });
+	expect(replay.headers()['location']).toBe('/?connect=failed');
+	expect(await stranger.cookies()).toEqual([]);
+	// A browser that did not start has nothing to pick up.
+	expect(await (await stranger.request.post('/connect/status', post)).json()).toEqual({ state: 'none' });
+	await stranger.close();
+
+	// Nothing has been pressed in the browser the return arrived in: the first tab is NOT signed in.
+	// (Somebody who started a connection and had another person approve it gets nothing.)
+	expect(await (await page.request.post('/connect/status', post)).json()).toEqual({ state: 'pending' });
+	expect((await page.request.get('/app', { maxRedirects: 0 })).status()).toBe(303);
+	// Neither page can be driven from another site.
+	expect((await otherContext.request.post('/auth/done?/there', { headers: { origin: 'https://evil.example' }, form: {} })).status()).toBe(403);
+	expect((await page.request.post('/connect/status', { headers: { origin: 'https://evil.example' } })).status()).toBe(403);
+	// A button pressed for another page than the one shown does nothing.
+	const wrong = await otherContext.request.post('/auth/done?/there', { headers: { ...post.headers, accept: 'text/html' }, form: { tag: 'not-the-shown-one' }, maxRedirects: 0 });
+	expect(wrong.headers()['location']).toBe('/?connect=failed');
+	expect(await (await page.request.post('/connect/status', post)).json()).toEqual({ state: 'pending' });
+	await otherContext.close();
+});
+
+test('after a return in another browser, pressing a button there lets both browsers continue, each once', async ({ page, browser }) => {
+	await control('user?name=phoneuser2');
+	const post = { headers: { origin: 'http://localhost:4173' } };
+	await page.goto('/');
+	const authorize = (await page.request.get('/auth/login', { maxRedirects: 0 })).headers()['location'];
+	const otherContext = await browser.newContext();
+	const other = await otherContext.newPage();
+	await other.goto(authorize);
+	await expect(other.getByText('phoneuser2')).toBeVisible();
+
+	// "Continue where I started": this browser stays signed out, the first tab signs in by itself.
+	await other.getByRole('button', { name: 'Continue where I started' }).click();
+	await expect(other.getByText('Go back to the browser where you pressed "Connect Hevy".')).toBeVisible();
+	expect((await otherContext.request.get('/app', { maxRedirects: 0 })).status()).toBe(303);
+	await page.evaluate(() => sessionStorage.setItem('mw_connecting', String(Date.now())));
+	await page.reload();
+	await expect(page).toHaveURL(/\/app$/, { timeout: 10_000 });
+	await expect(page.getByText('Connected as phoneuser2.')).toBeAttached();
+	expect(await (await page.request.post('/connect/status', post)).json()).toEqual({ state: 'none' });
+
+	// And the browser the return arrived in can still continue, once.
+	await other.getByRole('button', { name: 'Continue here' }).click();
+	await expect(other).toHaveURL(/\/app$/);
+	await expect(other.getByText('Connected as phoneuser2.')).toBeAttached();
+	await other.goto('/auth/done');
+	await expect(other).toHaveURL(/\/$/);
+	await otherContext.close();
+});
+
+test('a return with a state this server never issued is refused', async ({ request }) => {
+	const response = await request.get('/auth/callback?code=anything&state=made-up', { maxRedirects: 0 });
+	expect(response.headers()['location']).toBe('/?connect=failed');
+	expect(response.headers()['set-cookie'] ?? '').not.toContain('mw_session');
+});

@@ -28,7 +28,7 @@
 		<p class="muted">Added to what you already entered; nothing of yours is removed. You can change or delete any of them under "Edit my week".</p>
 	{:else}
 		<div class="actions">
-			<a class="button primary" href="/auth/login?team={data.token}" data-sveltekit-reload>Connect Hevy and add these</a>
+			<a class="button primary" href="/auth/login?team={data.token}" data-sveltekit-reload rel="nofollow">Connect Hevy and add these</a>
 			<a class="button secondary" href="/demo">See a demo first</a>
 		</div>
 		<p class="muted">You connect your own Hevy account, and you are asked once more before anything is added.</p>

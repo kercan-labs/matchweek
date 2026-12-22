@@ -1,5 +1,5 @@
 import { randomInt } from 'node:crypto';
-import { keyedHash, open, randomToken, seal } from './crypto';
+import { keyedHash, open, randomToken, safeEqual, seal } from './crypto';
 import type { Db } from './db';
 
 /**
@@ -11,6 +11,12 @@ import type { Db } from './db';
 export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const INACTIVE_PURGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** How long a started Hevy connection may take to come back. */
+export const OAUTH_TTL_MS = 10 * 60 * 1000;
+/** Connections in progress at one time; beyond this, new ones are refused until some expire. */
+export const MAX_PENDING_OAUTH = 5000;
+/** An address the server could not determine is never equal to another. */
+const knownAddress = (address: string): boolean => address !== '' && address !== 'unknown';
 
 export interface Tokens {
 	access: string;
@@ -161,6 +167,121 @@ export class Store {
 			.run(userId, body, now);
 	}
 
+	// ---- a Hevy connection in progress -----------------------------------
+
+	private oauthHash(kind: 'state' | 'poll' | 'claim', value: string): string {
+		return keyedHash(this.sessionKey, `oauth-${kind}:${value}`);
+	}
+
+	/**
+	 * Starts a connection. `state` goes to Hevy and comes back; `poll` stays in a cookie of the
+	 * browser that started, and is the only thing that lets that browser pick the connection up.
+	 * Returns nothing when too many connections are already in progress.
+	 */
+	beginOauth(verifier: string, team: string | null = null, now = Date.now()): { state: string; poll: string } | undefined {
+		this.db.prepare('DELETE FROM oauth_pending WHERE expires_at <= ?').run(now);
+		if ((this.db.prepare('SELECT COUNT(*) AS n FROM oauth_pending').get() as { n: number }).n >= MAX_PENDING_OAUTH) return undefined;
+		const state = randomToken(32);
+		const poll = randomToken(32);
+		const hash = this.oauthHash('state', state);
+		this.db
+			.prepare('INSERT INTO oauth_pending (state_hash, verifier, poll_hash, team, expires_at) VALUES (?, ?, ?, ?, ?)')
+			.run(hash, seal(this.encKey, verifier, `oauth:${hash}`), this.oauthHash('poll', poll), team ? seal(this.encKey, team, `oauth-team:${hash}`) : null, now + OAUTH_TTL_MS);
+		return { state, poll };
+	}
+
+	/**
+	 * Takes a returning state, once. The row is marked used in the same statement that finds it, so a
+	 * second return with the same state, or one after ten minutes, finds nothing.
+	 */
+	takeOauth(state: string, now = Date.now()): { verifier: string } | undefined {
+		const hash = this.oauthHash('state', state);
+		const taken = this.db.prepare("UPDATE oauth_pending SET status = 'used' WHERE state_hash = ? AND status = 'pending' AND expires_at > ?").run(hash, now);
+		if (Number(taken.changes) !== 1) return undefined;
+		const row = this.db.prepare('SELECT verifier FROM oauth_pending WHERE state_hash = ?').get(hash) as { verifier: Uint8Array };
+		return { verifier: open(this.encKey, row.verifier, `oauth:${hash}`) };
+	}
+
+	/** Whether this browser's cookie belongs to this state: the return came back where it started. */
+	oauthStartedHere(state: string, poll: string): boolean {
+		const row = this.db.prepare('SELECT poll_hash FROM oauth_pending WHERE state_hash = ?').get(this.oauthHash('state', state)) as { poll_hash: string } | undefined;
+		return Boolean(row && row.poll_hash && safeEqual(row.poll_hash, this.oauthHash('poll', poll)));
+	}
+
+	dropOauth(state: string): void {
+		this.db.prepare('DELETE FROM oauth_pending WHERE state_hash = ?').run(this.oauthHash('state', state));
+	}
+
+	/**
+	 * The return arrived in a browser that did not start the connection. The account is connected;
+	 * this records it and returns a one-time claim for that browser. Nobody is signed in yet, in
+	 * either browser. An address that could not be determined is stored as none, and matches nothing.
+	 */
+	finishOauthElsewhere(state: string, userId: number, address: string): string | undefined {
+		const claim = randomToken(32);
+		const done = this.db
+			.prepare("UPDATE oauth_pending SET status = 'done', user_id = ?, done_ip = ?, claim_hash = ? WHERE state_hash = ? AND status = 'used'")
+			.run(userId, knownAddress(address) ? address : null, this.oauthHash('claim', claim), this.oauthHash('state', state));
+		return Number(done.changes) === 1 ? claim : undefined;
+	}
+
+	private claimRow(claim: string, now: number) {
+		return this.db
+			.prepare("SELECT state_hash, user_id, team FROM oauth_pending WHERE claim_hash = ? AND status = 'done' AND expires_at > ?")
+			.get(this.oauthHash('claim', claim), now) as { state_hash: string; user_id: number; team: Uint8Array | null } | undefined;
+	}
+
+	/**
+	 * Who a claim would sign in, without using it up: for the "Connected as …" page. `tag` names
+	 * this claim without revealing it, so that the button pressed is tied to the page that was shown.
+	 */
+	peekClaim(claim: string, now = Date.now()): { userId: number; tag: string } | undefined {
+		const row = this.claimRow(claim, now);
+		return row ? { userId: row.user_id, tag: this.oauthHash('claim', `tag:${claim}`).slice(0, 22) } : undefined;
+	}
+
+	/**
+	 * The person at the browser the return arrived in pressed a button: that is the confirmation
+	 * that lets the browser that started pick the connection up. With `here`, the claim is used up
+	 * to sign this browser in, once.
+	 */
+	useClaim(claim: string, here: boolean, now = Date.now()): { userId: number; team: string | null } | undefined {
+		const row = this.claimRow(claim, now);
+		if (!row) return undefined;
+		const hash = this.oauthHash('claim', claim);
+		const used = this.db
+			.prepare(`UPDATE oauth_pending SET confirmed = 1${here ? ', claim_hash = NULL' : ''} WHERE state_hash = ? AND claim_hash = ?`)
+			.run(row.state_hash, hash);
+		if (Number(used.changes) !== 1) return undefined;
+		if (here) this.db.prepare("DELETE FROM oauth_pending WHERE state_hash = ? AND poll_hash = ''").run(row.state_hash);
+		return { userId: row.user_id, team: row.team ? open(this.encKey, row.team, `oauth-team:${row.state_hash}`) : null };
+	}
+
+	/**
+	 * The browser that started asks whether its connection was finished somewhere else. It is signed
+	 * in, once, only with its own poll secret, only after the person who approved in Hevy pressed a
+	 * button in the browser the return arrived in, and only from the address that return came from.
+	 * A wrong or unknown address ends the asking: there is no second try from another address.
+	 */
+	pollOauth(state: string, poll: string, address: string, now = Date.now()): { state: 'none' | 'pending' | 'elsewhere' } | { state: 'done'; userId: number } {
+		const hash = this.oauthHash('state', state);
+		const row = this.db
+			.prepare('SELECT poll_hash, status, user_id, done_ip, confirmed FROM oauth_pending WHERE state_hash = ? AND expires_at > ?')
+			.get(hash, now) as { poll_hash: string; status: string; user_id: number | null; done_ip: string | null; confirmed: number } | undefined;
+		if (!row || !row.poll_hash || !safeEqual(row.poll_hash, this.oauthHash('poll', poll))) return { state: 'none' };
+		if (row.status !== 'done' || row.user_id === null) return { state: 'pending' };
+		const spent = this.db.prepare("UPDATE oauth_pending SET poll_hash = '' WHERE state_hash = ? AND poll_hash = ?");
+		if (!knownAddress(address) || row.done_ip === null || row.done_ip !== address) {
+			spent.run(hash, row.poll_hash);
+			this.db.prepare('DELETE FROM oauth_pending WHERE state_hash = ? AND claim_hash IS NULL').run(hash);
+			return { state: 'elsewhere' };
+		}
+		if (row.confirmed !== 1) return { state: 'pending' };
+		if (Number(spent.run(hash, row.poll_hash).changes) !== 1) return { state: 'none' };
+		this.db.prepare('DELETE FROM oauth_pending WHERE state_hash = ? AND claim_hash IS NULL').run(hash);
+		return { state: 'done', userId: row.user_id };
+	}
+
 	// ---- team fixtures behind a link -----------------------------------
 
 	/**
@@ -287,6 +408,7 @@ export class Store {
 	/** Deletes expired sessions, stale cache rows and users inactive past the retention period. */
 	purge(now = Date.now()): { users: number } {
 		this.db.prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now);
+		this.db.prepare('DELETE FROM oauth_pending WHERE expires_at <= ?').run(now);
 		this.db.prepare('DELETE FROM cache WHERE fetched_at <= ?').run(now - CACHE_TTL_MS);
 		const result = this.db.prepare('DELETE FROM users WHERE last_seen_at <= ?').run(now - INACTIVE_PURGE_MS);
 		if (Number(result.changes) > 0) this.checkpoint();
