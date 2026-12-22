@@ -67,6 +67,35 @@ describe('OAuth', () => {
 		await expect(setup(() => ({ status: 400, body: { error: 'invalid_grant' } })).hevy.exchangeCode('x', 'v')).rejects.toBeInstanceOf(ReconnectRequired);
 		await expect(setup(() => ({ status: 503 })).hevy.exchangeCode('x', 'v')).rejects.toBeInstanceOf(HevyUnavailable);
 	});
+
+	it('says why a connection failed, in a short code with nothing secret in it', async () => {
+		const why = async (reply: Reply) => (await setup(() => reply).hevy.exchangeCode('the-secret-code', 'the-verifier').catch((e: { reason?: string }) => e)) as { reason?: string };
+		expect((await why({ status: 400, body: { error: 'invalid_grant' } })).reason).toBe('token-status:400:invalid_grant');
+		expect((await why({ status: 401, body: { error: 'invalid_client', error_description: 'secret shh is wrong' } })).reason).toBe('token-status:401:invalid_client');
+		// Text that is not an OAuth error code is not repeated.
+		expect((await why({ status: 400, body: { error: 'Bearer abc.def <script>' } })).reason).toBe('token-status:400:other');
+		expect((await why({ status: 503 })).reason).toBe('token-status:503');
+		// A reply that lacks a field: the field's name, never a value.
+		const shape = (await why({ status: 200, body: { access_token: 'a-real-token', expires_in: 3600 } })).reason;
+		expect(shape).toBe('token-shape:refresh_token');
+		for (const r of [shape, (await why({ status: 401, body: { error: 'invalid_client' } })).reason]) {
+			expect(r).not.toMatch(/the-secret-code|the-verifier|shh|a-real-token/);
+		}
+		// The network itself failing: the kind of failure only.
+		const store = new Store(openDb(':memory:'), randomBytes(32), randomBytes(32));
+		const down = new Hevy({
+			config: { clientId: 'cid', clientSecret: 'shh', redirectUri: 'https://app.test/auth/callback', pkce: true },
+			store,
+			fetch: (async () => {
+				throw Object.assign(new TypeError('fetch failed'), { cause: { code: 'EAI_AGAIN', hostname: 'secret.internal' } });
+			}) as typeof fetch,
+			now: () => 0,
+			sleep: async () => {}
+		});
+		const failure = (await down.exchangeCode('x', 'v').catch((e: { reason?: string }) => e)) as { reason?: string };
+		expect(failure).toBeInstanceOf(HevyUnavailable);
+		expect(failure.reason).toBe('token-unreachable:EAI_AGAIN');
+	});
 });
 
 describe('token refresh', () => {

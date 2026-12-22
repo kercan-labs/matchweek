@@ -31,11 +31,19 @@ const REQUEST_TIMEOUT_MS = 15_000;
 /** The Hevy connection is gone (revoked, expired or disconnected in Hevy). */
 export class ReconnectRequired extends Error {
 	override name = 'ReconnectRequired';
+	/** A short machine-readable cause for the operator's log. Never a token, a code or text from the user. */
+	reason?: string;
 }
 /** Hevy is rate-limiting or failing; nothing is wrong with the user's connection. */
 export class HevyUnavailable extends Error {
 	override name = 'HevyUnavailable';
+	/** A short machine-readable cause for the operator's log. Never a token, a code or text from the user. */
+	reason?: string;
 }
+
+/** An OAuth error code as the specification spells them ("invalid_grant"); anything else is not repeated. */
+export const oauthCode = (value: unknown): string => (typeof value === 'string' && /^[a-z_]{1,40}$/.test(value) ? value : 'other');
+const because = <E extends { reason?: string }>(error: E, reason: string): E => Object.assign(error, { reason });
 /** Hevy refused the request for a documented reason (for example a routine limit). */
 export class HevyRefused extends Error {
 	override name = 'HevyRefused';
@@ -124,21 +132,29 @@ export class Hevy {
 				body,
 				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS)
 			});
-		} catch {
-			throw new HevyUnavailable('Token endpoint unreachable');
+		} catch (error) {
+			// The kind of network failure (a DNS error, a refused connection, a timeout), not its text.
+			const cause = error instanceof Error ? (error.cause as { code?: unknown } | undefined)?.code : undefined;
+			const kind = typeof cause === 'string' && /^[A-Z_]{1,30}$/.test(cause) ? cause : error instanceof Error ? error.name : 'unknown';
+			throw because(new HevyUnavailable('Token endpoint unreachable'), `token-unreachable:${kind.slice(0, 30)}`);
 		}
 		if (response.status === 429 || response.status >= 500) {
-			throw new HevyUnavailable(`Token endpoint returned ${response.status}`);
+			throw because(new HevyUnavailable(`Token endpoint returned ${response.status}`), `token-status:${response.status}`);
 		}
 		if (!response.ok) {
 			// Only an explicit "this grant is no longer valid" ends the connection. Anything else
 			// (a wrong client secret, a proxy error page) must not make us delete users' data.
 			const problem = (await response.json().catch(() => null)) as { error?: unknown } | null;
-			if (problem?.error === 'invalid_grant') throw new ReconnectRequired('The grant is no longer valid');
-			throw new HevyUnavailable(`Token endpoint returned ${response.status}`);
+			const reason = `token-status:${response.status}:${oauthCode(problem?.error)}`;
+			if (problem?.error === 'invalid_grant') throw because(new ReconnectRequired('The grant is no longer valid'), reason);
+			throw because(new HevyUnavailable(`Token endpoint returned ${response.status}`), reason);
 		}
 		const parsed = TokenResponse.safeParse(await response.json().catch(() => null));
-		if (!parsed.success) throw new HevyUnavailable('Token response had an unexpected shape');
+		// Which fields were wrong, by name only: never their values.
+		if (!parsed.success) {
+			const fields = [...new Set(parsed.error.issues.map((i) => String(i.path[0] ?? 'body')))].filter((f) => /^[a-z_]{1,30}$/.test(f)).slice(0, 6);
+			throw because(new HevyUnavailable('Token response had an unexpected shape'), `token-shape:${fields.join(',') || 'body'}`);
+		}
 		const t = parsed.data;
 		return {
 			tokens: { access: t.access_token, refresh: t.refresh_token },
