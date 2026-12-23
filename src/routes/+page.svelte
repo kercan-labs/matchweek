@@ -63,7 +63,7 @@
 	<ol class="steps3">
 		<li><h3>{t`Say when you play`}</h3><p>{t`Matches, races and practices, with start times.`}</p></li>
 		<li><h3>{t`Say when you lift`}</h3><p>{t`Gym days and home days.`}</p></li>
-		<li><h3>{t`Get your week`}</h3><p>{t`One card per day, one sentence per change. One confirmation copies it to Hevy.`}</p></li>
+		<li><h3>{t`Get your week`}</h3><p>{t`One line per day, one sentence per change. One confirmation copies it to Hevy.`}</p></li>
 	</ol>
 </section>
 
@@ -78,7 +78,7 @@
 <section class="band" aria-labelledby="who">
 	<h2 id="who">{t`Built for football. At home on court too.`}</h2>
 	<ul class="showcase">
-		{#each SHOWCASE as s (s)}<li><Glyph name={s} />{sportShort(s)}</li>{/each}
+		{#each SHOWCASE as s (s)}<li><a href="/demo?athlete={DEMO_ATHLETES.find((a) => a.sport === s)?.id}"><Glyph name={s} />{sportShort(s)}<span class="muted small">{t`See a sample week`}</span></a></li>{/each}
 	</ul>
 	<p class="muted">{t`Also supports`}</p>
 	<ul class="sports">

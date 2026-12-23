@@ -38,10 +38,8 @@ for (const [device, viewport] of Object.entries(SIZES)) {
 			await page.getByRole('link', { name: /connect hevy/i }).first().click();
 			await expect(page.getByRole('group', { name: 'Pick a sport' })).toBeVisible();
 			await shot(page, `${tag}-07-setup-pick-sport`);
-			await page.getByRole('button', { name: 'Volleyball', exact: true }).click();
-			const row = page.locator('fieldset.row-card').last();
-			await row.getByLabel('Day').selectOption({ label: 'Thursday' });
-			await row.getByLabel('Starts').fill('21:30');
+			// The app's own first run: a footballer takes the usual week as offered.
+			await page.getByRole('button', { name: 'Football (11-a-side)', exact: true }).click();
 			await shot(page, `${tag}-08-setup-session`);
 			await page.getByRole('button', { name: 'Next: lifting days' }).click();
 			await shot(page, `${tag}-09-setup-lifting-days`);
@@ -88,10 +86,7 @@ for (const [device, viewport] of Object.entries(SIZES)) {
 		await page.getByRole('link', { name: 'Conectar Hevy' }).first().click();
 		await expect(page.getByRole('group', { name: 'Elige un deporte' })).toBeVisible();
 		await shot(page, `${tag}-06-setup-pick-sport`);
-		await page.getByRole('button', { name: 'Voleibol', exact: true }).click();
-		const row = page.locator('fieldset.row-card').last();
-		await row.getByLabel('Día').selectOption({ label: 'Jueves' });
-		await row.getByLabel('Empieza').fill('21:30');
+		await page.getByRole('button', { name: 'Fútbol (11)', exact: true }).click();
 		await shot(page, `${tag}-07-setup-session`);
 		await page.getByRole('button', { name: 'Siguiente: días de pesas' }).click();
 		await shot(page, `${tag}-08-setup-lifting-days`);

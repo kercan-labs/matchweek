@@ -77,7 +77,7 @@ describe('the week after a marathon', () => {
 	it('gives the legs the whole week: the leg session is cut down wherever it lands', () => {
 		const legs = card(w, 'Legs');
 		expect(legs.badge).toContain('lighter');
-		expect(legs.short.join(' ')).toMatch(/your marathon ended \d days earlier/);
+		expect(legs.short.join(' ')).toMatch(/it is \d days after Sunday's marathon/);
 		expect(legs.trimmed!.rule).toBe('R23');
 	});
 
@@ -98,7 +98,7 @@ describe('the week after a marathon', () => {
 		expect(early.outside[0]).toContain('the first three days after the race have no leg work at all');
 		const legs = card(early, 'Legs');
 		expect(legs.load).toBe('Skipped this week');
-		expect(legs.short.join(' ')).toMatch(/^Skip this session: your marathon ended \d+ h earlier\. It is all leg work, and none is planned yet\.$/);
+		expect(legs.short.join(' ')).toMatch(/^Skip this session: it is \d+ h after Sunday's marathon\. It is all leg work, and none is planned yet\.$/);
 		expect(legs.stillTooClose).toBe(false);
 		expect(legs.trimmed!.changes.every((c) => c.after === 0)).toBe(true);
 		// Nothing with a leg exercise goes to Hevy; the two upper-body sessions do, untouched.

@@ -1,5 +1,6 @@
 import { dayShort, t } from './i18n';
 import type { PastSession } from './lookback';
+import type { Sport } from './engine/types';
 import type { Schedule } from './schedule';
 import type { HevyRoutine } from './week';
 
@@ -97,9 +98,10 @@ const week = (events: Schedule['events'], days: readonly Day[] = [1, 2, 3, 4, 5]
 const FOUR = ['demo-push', 'demo-legs', 'demo-pull', 'demo-full'];
 
 /** Sample athletes: the same gym programme around different sports, each on their own lifting days. */
-export const DEMO_ATHLETES: { id: string; label: () => string; about: () => string; schedule: Schedule }[] = [
+export const DEMO_ATHLETES: { id: string; /** One of the three shown first, by the name of its sport. */ sport?: Sport; label: () => string; about: () => string; schedule: Schedule }[] = [
 	{
 		id: 'footballer',
+		sport: 'football',
 		label: () => t`Sunday league football`,
 		about: () => t`Team practice on Tuesday and Thursday evening, a league match on Sunday morning. Lifts after work on Monday, Wednesday and Friday.`,
 		schedule: {
@@ -118,6 +120,7 @@ export const DEMO_ATHLETES: { id: string; label: () => string; about: () => stri
 	},
 	{
 		id: 'padel',
+		sport: 'padel',
 		label: () => t`Padel tournament`,
 		about: () => t`A low-key padel league match on Tuesday night and a tournament on Saturday: two matches that day. Lifts Tuesday to Friday.`,
 		schedule: week(
@@ -125,6 +128,22 @@ export const DEMO_ATHLETES: { id: string; label: () => string; about: () => stri
 				{ id: 'pl', sport: 'padel', kind: 'match', weekday: 1, startMinute: 20 * 60, through: true },
 				{ id: 'pt1', sport: 'padel', kind: 'match', weekday: 5, startMinute: 10 * 60 },
 				{ id: 'pt2', sport: 'padel', kind: 'match', weekday: 5, startMinute: 13 * 60 }
+			],
+			[1, 2, 3, 4],
+			7 * 60,
+			FOUR
+		)
+	},
+	{
+		id: 'basketball',
+		sport: 'basketball',
+		label: () => t`Saturday basketball`,
+		about: () => t`Team practice on Tuesday and Thursday evening, a league game on Saturday afternoon. Lifts before work, Tuesday to Friday.`,
+		schedule: week(
+			[
+				{ id: 'bp1', sport: 'basketball', kind: 'practice', weekday: 1, startMinute: 20 * 60 + 30 },
+				{ id: 'bp2', sport: 'basketball', kind: 'practice', weekday: 3, startMinute: 20 * 60 + 30 },
+				{ id: 'bm', sport: 'basketball', kind: 'match', weekday: 5, startMinute: 18 * 60 }
 			],
 			[1, 2, 3, 4],
 			7 * 60,

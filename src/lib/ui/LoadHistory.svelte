@@ -1,16 +1,18 @@
 <script lang="ts">
+	import type { Snippet } from 'svelte';
 	import { t } from '../i18n';
 	import type { LoadView } from '../week';
 	import RuleDetail from './RuleDetail.svelte';
 
-	let { load }: { load: LoadView } = $props();
+	let { load, actions }: { load: LoadView; /** What the reader can do about their load, shown first in the panel. */ actions?: Snippet } = $props();
 
 	const top = $derived(Math.max(1, load.planned.legs, load.planned.upper, ...load.weeks.flatMap((w) => [w.legs, w.upper])));
 	const rows = $derived([...load.weeks, { label: t`this week (plan)`, current: true, ...load.planned }]);
 </script>
 
 <details class="panel history">
-	<summary>{t`Load history`}</summary>
+	<summary>{t`Load history and lighter week`}</summary>
+	{@render actions?.()}
 	{#each load.notes as note, i (i)}
 		<p>{note.text}</p>
 		{#if note.rule}<RuleDetail rule={note.rule} />{/if}

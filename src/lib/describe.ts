@@ -1,7 +1,7 @@
 import type { Finding, LiftSlot, RuleId, SportEvent, TrimAction } from './engine/types';
 import { eventLabel, profileOf } from './engine/sports';
 import { dayGap } from './engine/time';
-import { t } from './i18n';
+import { dayLong, t } from './i18n';
 import { dayCode, sportWord } from './words';
 
 /** The sport's name as it reads in a sentence. "Other sport" has no name to use. */
@@ -60,12 +60,32 @@ export function shortCause(finding: Finding, slot: LiftSlot, events: readonly Sp
 		case 'hard-legs-after-match':
 		case 'hard-upper-after-match':
 		case 'legs-soon-after-ride':
-			return t`your ${what} ended ${span(h)} earlier`;
+			// Named by its day: the match on screen is often the next one, and this is about the last.
+			return event ? t`it is ${span(h)} after ${dayLong(event.weekday)}'s ${what}` : t`your ${what} ended ${span(h)} earlier`;
 		case 'gym-jumps-in-court-week':
 			return t`your sport already has a lot of jumping this week`;
 		case 'no-leg-session-in-week':
 			return t`no leg session this week`;
 	}
+}
+
+const AFTER_CODES: ReadonlySet<string> = new Set(['legs-right-after-race', 'hard-legs-after-match', 'hard-upper-after-match', 'legs-soon-after-ride']);
+const WEEK_CODES: ReadonlySet<string> = new Set(['gym-jumps-in-court-week', 'no-leg-session-in-week']);
+
+/**
+ * Why a session left its usual day, said about that day and not about the day it is read on:
+ * "Friday is 2 days before your football match", on Wednesday's card.
+ */
+export function movedCause(finding: Finding, from: LiftSlot, events: readonly SportEvent[]): string {
+	if (WEEK_CODES.has(finding.code)) return shortCause(finding, from, events);
+	const event = events.find((e) => e.id === finding.eventId);
+	const what = event ? eventLabel(event, event.kind).toLowerCase() : t`sport`;
+	const h = finding.hours ?? 0;
+	const day = dayLong(from.weekday);
+	if (AFTER_CODES.has(finding.code)) return t`on ${day} it came ${span(h)} after your ${what}`;
+	const daysBefore = event ? (dayGap(from, event, 'before') ?? 0) : 0;
+	if (daysBefore === 0) return t`on ${day} it was ${h} h before your ${what}`;
+	return daysBefore === 1 ? t`${day} is the day before your ${what}` : t`${day} is ${daysBefore} days before your ${what}`;
 }
 
 export function describeFinding(finding: Finding, slot: LiftSlot, events: readonly SportEvent[]): Described {

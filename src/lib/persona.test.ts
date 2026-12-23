@@ -81,7 +81,7 @@ describe('the persona week: move before cutting', () => {
 			Sun: 'Home Full Body'
 		});
 		// Friday morning is 7 h after the volleyball match; Sunday is free and at home, so nothing is cut from it.
-		expect(card(week, 'Home Full Body').moved!.text).toBe('Moved from Friday: your volleyball match ended 7 h earlier.');
+		expect(card(week, 'Home Full Body').moved!.text).toBe('Moved from Friday: on Friday it came 7 h after your volleyball match.');
 		expect(card(week, 'Home Full Body').trimmed).toBeUndefined();
 		expect(week.days.filter((d) => d.lift?.moved)).toHaveLength(1);
 		expect(week.problems).toEqual([]);
@@ -213,10 +213,10 @@ describe('the big one (R12), one-off dated events and easy practices', () => {
 		expect(card(once, 'Lower').badge).toBe('unchanged');
 		// The same race every week: Wednesday is also 68 hours after the last one.
 		const weekly = at({ ...schedule, events: [{ id: 'race', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, durationMinutes: 110 }] });
-		expect(card(weekly, 'Lower').short.join(' ')).toContain('ended');
+		expect(card(weekly, 'Lower').short.join(' ')).toContain('after your');
 		// And the day after a one-off race is still protected.
 		const saturday = at(race('2027-01-05', false));
-		expect(card(saturday, 'Lower').short.join(' ')).toContain('your running race ended');
+		expect(card(saturday, 'Lower').short.join(' ')).toContain("after Tuesday's running race");
 	});
 
 	it('calls it a peak week for a weekly match, until that match starts', () => {

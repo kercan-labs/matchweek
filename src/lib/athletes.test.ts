@@ -109,16 +109,17 @@ describe('the demo athletes, each on their own week', () => {
 		}
 	});
 
-	it('shows a footballer, a padel player and a cyclist among the first four', () => {
-		expect(DEMO_ATHLETES.slice(0, 4).map((a) => a.id)).toEqual(['footballer', 'padel', 'two-matches', 'cyclist']);
+	it('shows football, padel and basketball first, each by the name of its sport', () => {
+		expect(DEMO_ATHLETES.slice(0, 4).map((a) => a.id)).toEqual(['footballer', 'padel', 'basketball', 'two-matches']);
+		expect(DEMO_ATHLETES.filter((a) => a.sport).map((a) => a.sport)).toEqual(['football', 'padel', 'basketball']);
 	});
 
 	it('opens on a Sunday-league footballer whose Friday leg day swaps with Wednesday, nothing cut', () => {
 		const w = demo('footballer');
 		expect(DEMO_ATHLETES[0].schedule.events.map((e) => e.kind).sort()).toEqual(['match', 'practice', 'practice']);
 		expect(day(w, 'Legs')).toBe('Wednesday');
-		expect(card(w, 'Legs').moved!.text).toBe('Moved from Friday: your football match is 2 days away.');
-		expect(card(w, 'Pull').moved!.text).toBe('Moved from Wednesday to make room for Legs.');
+		expect(card(w, 'Legs').moved!.text).toBe('Moved from Friday: Friday is 2 days before your football match.');
+		expect(card(w, 'Pull').moved!.text).toBe('Moved from Wednesday to make room for Legs. Nothing limits this session on its new day.');
 		expect(w.days.every((d) => !d.lift?.trimmed)).toBe(true);
 		expect(w.changes).toBe(2);
 	});
@@ -134,7 +135,7 @@ describe('the demo athletes, each on their own week', () => {
 	it('plans the padel tournament day as one long day: the legs get two days, not one', () => {
 		const w = demo('padel');
 		// The low-key league night is planned for like a practice, and still costs the legs the next morning.
-		expect(card(w, 'Legs').short.join(' ')).toMatch(/padel match ended 9 h earlier/);
+		expect(card(w, 'Legs').short.join(' ')).toMatch(/on Wednesday it came 9 h after your padel match/);
 		expect(w.days[5].events).toHaveLength(2);
 		expect(w.legRoom).toMatch(/A full leg session fits this week on Thursday/);
 	});
@@ -144,5 +145,40 @@ describe('the demo athletes, each on their own week', () => {
 		expect(demo('after-marathon').legRoom).toBeUndefined();
 		// A taper follows the session to any day, so no other day is offered for it.
 		for (const d of demo('runner').days) if (d.lift?.short.some((s) => s.includes('taper'))) expect(d.lift.fitsInFullOn).toBeUndefined();
+	});
+});
+
+describe('what the simpler plan promises', () => {
+	it('says why a session moved about the day it left, not the day it is read on', () => {
+		// On Wednesday's card: the match is four days from Wednesday, and two from Friday.
+		const legs = card(demo('footballer'), 'Legs');
+		expect(legs.moved!.text).toBe('Moved from Friday: Friday is 2 days before your football match.');
+		expect(legs.moved!.text).not.toMatch(/away/);
+	});
+
+	it('gives every copy in Hevy its place next to the match, near or far', () => {
+		for (const id of ['footballer', 'padel', 'basketball', 'handball', 'two-matches', 'tennis']) {
+			for (const send of demo(id).sends) expect(send.newTitle, `${id}: ${send.newTitle}`).toMatch(/ · MD([+-]\d)?( \/ MD[+-]\d)? · /);
+		}
+		expect(demo('footballer').sends.map((s) => s.newTitle)).toEqual(['Mon · MD+1 · Push', 'Wed · MD-4 · Legs (moved)', 'Fri · MD-2 · Pull (moved)']);
+	});
+
+	it('plans a basketball week: a league game on Saturday, legs kept clear of it', () => {
+		const w = demo('basketball');
+		expect(w.problems).toEqual([]);
+		expect(w.days[5].events.map((e) => e.label)).toEqual(['Basketball match']);
+		expect(w.days[4].lift?.badge).toBe('lighter');
+	});
+
+	it('names only lifting days when it says where a full leg session fits', () => {
+		for (const { id, schedule } of DEMO_ATHLETES) {
+			const room = demo(id).legRoom;
+			if (!room || !room.startsWith('A full leg session fits this week on ')) continue;
+			const lifting = new Set(schedule.slots.map((s) => s.weekday));
+			const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+			DAYS.forEach((name, d) => {
+				if (room.includes(name)) expect(lifting.has(d as 0), `${id}: ${room}`).toBe(true);
+			});
+		}
 	});
 });

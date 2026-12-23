@@ -24,6 +24,8 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 - Spanish quotation marks «…» for names of buttons and folders.
 - Days and months in lower case inside a sentence (`el miércoles`, `3 ene`); a capital only at the
   start of a heading or a routine name (`Mié · Pierna`).
+- Ranges: "2 o 3 repeticiones", "48-72 horas" (hyphen, not a dash).
+- Legal page name: "política de privacidad", not "aviso".
 - Decimal comma (`2,5 h`), a space before `%` (`5 %`), 24-hour times.
 - Brand and product names are not translated: Matchweek, Hevy.
 
@@ -73,7 +75,7 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 | hard / light legs | pierna fuerte / pierna suave | |
 | upper body / lower body | tren superior / tren inferior | |
 | trunk | core | "zona lumbar" for lower back |
-| push / pull / legs | empuje / tirón / pierna | "ejercicios de tirón" in sentences: "un tirón" alone is a muscle strain to a footballer |
+| push / pull / legs | empuje / tracción / pierna | not "tirón": to a footballer "un tirón" is a muscle strain |
 | full body | cuerpo completo | |
 | overhead press | press por encima de la cabeza | |
 | hamstrings, groin (injury) | isquios, aductores | |
@@ -90,6 +92,7 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 
 | English | Spanish | Note |
 | --- | --- | --- |
+| moved from Friday: Friday was… | movida del viernes: el viernes te tocaba… | a reason is said about the day the session left, never counted from today ("faltan", "hace") |
 | unchanged | sin cambios | |
 | moved | movida | feminine: agrees with "sesión / rutina" |
 | lighter | más ligera | |
@@ -111,6 +114,6 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 ## Names written to Hevy
 
 Routine copies are named in the reader's language: `Mié · MD-1 · Pierna (más ligera)`,
-`Vie · MD-2 · Tirón (movida)`. The athlete's own routine name is never translated. A copy from an
+`Vie · MD-2 · Tracción (movida)`. The athlete's own routine name is never translated. A copy from an
 earlier week is marked `Antigua · …` (`Old · …` in English); both marks are recognised whatever
 language the reader uses later.

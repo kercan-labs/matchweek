@@ -126,7 +126,7 @@ export const actions: Actions = {
 				return fail(409, { error: say(locals.locale)`Your week or your routines changed after this plan was shown, so nothing was created. Check the plan and confirm again.` });
 			}
 			if (error instanceof WriteOutsideFolder) {
-				return fail(409, { error: say(locals.locale)`A routine in your Matchweek folder was moved or renamed in Hevy, so it was left alone and the send stopped there. Tap Regenerate, then send again.` });
+				return fail(409, { error: say(locals.locale)`A routine in your Matchweek folder was moved or renamed in Hevy, so it was left alone and the send stopped there. Tap Refresh from Hevy, then send again.` });
 			}
 			if (error instanceof SendInProgress) {
 				return fail(409, { error: say(locals.locale)`A send is already running. Wait a moment, then reload this page.` });

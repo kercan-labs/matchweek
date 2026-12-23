@@ -25,7 +25,7 @@ describe('the Spanish catalogue', () => {
 
 	it('finds the messages in the code', () => {
 		expect(used.size).toBeGreaterThan(600);
-		expect(used.has('Send to Hevy')).toBe(true);
+		expect(used.has('Confirm and send to Hevy')).toBe(true);
 		// A message on the server is written say(locale)`…`: found the same way.
 		expect(used.has('There is nothing to send.')).toBe(true);
 	});
@@ -138,7 +138,7 @@ describe('messages', () => {
 	it('comes from the catalogue in Spanish, with its values', () => {
 		setLocale('es');
 		expect(t`${3} of ${5}`).toBe('3 de 5');
-		expect(t`Send to Hevy`).toBe('Enviar a Hevy');
+		expect(t`Confirm and send to Hevy`).toBe('Confirmar y enviar a Hevy');
 	});
 	it('makes the key the extractor makes', () => {
 		expect(keyOf(['', ' of ', ''])).toBe('{0} of {1}');
@@ -184,9 +184,9 @@ describe('a week planned in Spanish', () => {
 	it('names the copies for Hevy in Spanish', () => {
 		setLocale('es');
 		const titles = build('footballer', 'es').sends.map((s) => s.newTitle);
-		expect(titles).toEqual(['Lun · MD+1 · Empuje', 'Mié · Pierna (movida)', 'Vie · MD-2 · Tirón (movida)']);
+		expect(titles).toEqual(['Lun · MD+1 · Empuje', 'Mié · MD-4 · Pierna (movida)', 'Vie · MD-2 · Tracción (movida)']);
 		setLocale('en');
-		expect(build('footballer', 'en').sends.map((s) => s.newTitle)).toEqual(['Mon · MD+1 · Push', 'Wed · Legs (moved)', 'Fri · MD-2 · Pull (moved)']);
+		expect(build('footballer', 'en').sends.map((s) => s.newTitle)).toEqual(['Mon · MD+1 · Push', 'Wed · MD-4 · Legs (moved)', 'Fri · MD-2 · Pull (moved)']);
 	});
 
 	it('leaves the language as the caller asked, whatever was set before', () => {
@@ -198,6 +198,6 @@ describe('a week planned in Spanish', () => {
 
 	it('reads a Spanish day at the front of a routine name as a day, like an English one', () => {
 		expect(parseDayPrefix('Mié · Pierna')).toMatchObject({ weekday: 2, rest: 'Pierna' });
-		expect(parseDayPrefix('Sáb · Tirón')?.weekday).toBe(5);
+		expect(parseDayPrefix('Sáb · Tracción')?.weekday).toBe(5);
 	});
 });

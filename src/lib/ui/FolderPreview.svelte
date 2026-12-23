@@ -20,5 +20,6 @@
 			</li>
 		{/each}
 	</ul>
+	{#if !compact && sends.some((s) => /\bMD\b/.test(s.newTitle))}<p class="muted small">{t`MD is match day: MD-2 is two days before it, MD+1 the day after.`}</p>{/if}
 	{#if !compact}<p class="muted small">{t`Your own routines stay exactly as they are. Send again and these copies are updated, not duplicated.`}</p>{/if}
 </section>

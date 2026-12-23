@@ -1,7 +1,7 @@
 import { dateShort, dayLong, dayShort, dayTitle, listOf, setLocale, t, type Locale } from './i18n';
 import { dayCode, sportWord, untitled } from './words';
 import { parseDayPrefix, withDay } from './dayprefix';
-import { describeFinding, describeTrim, matchDayLabel, shortCause, type Described } from './describe';
+import { describeFinding, describeTrim, matchDayLabel, movedCause, shortCause, type Described } from './describe';
 import { fitsPlace, profileRoutine } from './engine/classify';
 import { BASELINE_WEEKS, loadReport, sportWeek } from './load';
 import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf, withDayLoad, minutesOf } from './engine/sports';
@@ -47,6 +47,8 @@ export interface WeekInput {
 export interface Reason {
 	text: string;
 	rule?: RuleId;
+	/** The rule behind it in a plain sentence, for whoever asks why. */
+	detail?: string;
 }
 
 export interface LiftCard {
@@ -386,9 +388,10 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			const occupant = plan.assignments.find((o) => o.slotId === there?.id);
 			const occupantTitle = occupant && included.find((r) => r.routine.id === occupant.routineId)?.routine.title;
 			if (cause && there) {
-				moved = { text: t`Moved from ${day}: ${shortCause(cause, there, around)}.`, rule: cause.rule };
+				moved = { text: t`Moved from ${day}: ${movedCause(cause, there, around)}.`, rule: cause.rule, detail: describeFinding(cause, there, around).detail };
 			} else if (occupantTitle) {
-				moved = { text: t`Moved from ${day} to make room for ${cleanTitle(occupantTitle)}.` };
+				// Said so that the reader does not wonder why this one may sit where the other could not.
+				moved = { text: `${t`Moved from ${day} to make room for ${cleanTitle(occupantTitle)}.`}${a.findings.length === 0 ? ` ${t`Nothing limits this session on its new day.`}` : ''}` };
 			} else if (!there) {
 				moved = { text: t`Moved from ${day}, which is not one of your lifting days.` };
 			} else if (there && !fitsPlace(planned.needs, there.place, homeDays)) {
@@ -457,7 +460,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		// follows the week from one place and the originals are never opened for editing.
 		if (exercises.length > 0) {
 			const card = cards.get(slot.weekday) as LiftCard;
-			const newTitle = copyTitle(slot.weekday, dayLabels(slot.weekday, around).map(dayCode).join(' / ') || undefined, routine.title, card.badge);
+			const newTitle = copyTitle(slot.weekday, dayLabels(slot.weekday, around, false, true).map(dayCode).join(' / ') || undefined, routine.title, card.badge);
 			const why = [moved?.text, trimmed?.text, ...(trimmed?.more ?? []).map((r) => r.text)].filter(Boolean).join(' ') || t`Unchanged this week.`;
 			const shortOfFailure = p.trims.some((x) => x.kind === 'cap-leg-sets' || x.kind === 'no-failure-sets' || x.kind === 'lighter-week');
 			const guide = trimmed ? ` ${shortOfFailure ? t`Keep your usual weight and stop every leg set 2–3 reps short of failure.` : t`Keep your usual weight.`}` : '';
@@ -537,12 +540,15 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 	});
 
 	const anySlot = [...slots.values()][0];
-	// Said in the open: which days of this week take a full leg session at the usual hour, if any.
+	// Which of the athlete's own lifting days take a full leg session at the usual hour, if any.
+	const openLiftDays = plan.openLegDays.filter((d) => slots.has(d));
 	const legRoom =
 		events.some((e) => e.kind === 'match') && included.some((r) => r.planned.lowerLoad === 'hard' || r.planned.lowerLoad === 'high') && anySlot
-			? plan.openLegDays.length
-				? t`A full leg session fits this week on ${listOf(plan.openLegDays.map((d) => dayLong(d)))}, at ${clock(anySlot.startMinute)}.`
-				: t`No day this week takes a full leg session without breaking a rule, so a leg day is kept short.`
+			? openLiftDays.length
+				? t`A full leg session fits this week on ${listOf(openLiftDays.map((d) => dayLong(d)))}, at ${clock(anySlot.startMinute)}.`
+				: plan.openLegDays.length
+					? t`A full leg session fits this week only on days you do not lift: ${listOf(plan.openLegDays.map((d) => dayLong(d)))}.`
+					: t`No day this week takes a full leg session without breaking a rule, so a leg day is kept short.`
 			: undefined;
 	return {
 		days,
@@ -675,7 +681,7 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[]; 
  * "race day -2". A day that is both the day after one competition and the day before another
  * carries both labels. Two days away is only said when nothing is closer.
  */
-export function dayLabels(weekday: Weekday, events: readonly SportEvent[], withSport = false): string[] {
+export function dayLabels(weekday: Weekday, events: readonly SportEvent[], withSport = false, far = false): string[] {
 	const matches = events.filter((e) => e.kind === 'match');
 	const at = (direction: 'before' | 'after', days: number) =>
 		matches
@@ -683,6 +689,10 @@ export function dayLabels(weekday: Weekday, events: readonly SportEvent[], withS
 			.map((m) => `${matchDayLabel({ weekday }, m, direction)}${withSport ? ` ${m.sport === 'other' ? profileOf(m).label.toLowerCase() : sportWord(m.sport)}` : ''}`);
 	const near = [...at('after', 1), ...at('before', 0), ...at('before', 1)];
 	const labels = near.length ? near : [...at('before', 2), ...at('after', 2)].slice(0, 1);
+	// A routine's name in Hevy always says where its day sits: the next competition if one is within
+	// the week ("MD-4"), else the last one ("MD+3").
+	if (far && labels.length === 0) labels.push(...[3, 4, 5, 6].flatMap((n) => at('before', n)).slice(0, 1));
+	if (far && labels.length === 0) labels.push(...[3, 4, 5, 6].flatMap((n) => at('after', n)).slice(0, 1));
 	return [...new Set(labels)];
 }
 

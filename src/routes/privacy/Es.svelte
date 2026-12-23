@@ -1,5 +1,5 @@
 <div class="prose">
-	<h1>Aviso de privacidad</h1>
+	<h1>Política de privacidad</h1>
 	<p class="muted">Última actualización: 23 de diciembre de 2026.</p>
 
 	<h2>Quién está detrás</h2>
@@ -30,7 +30,7 @@
 		<li><strong>Tu elección de tema claro u oscuro</strong>, si pulsas el botón del tema: se queda solo en este navegador (almacenamiento local) y nunca se envía al servidor.</li>
 		<li><strong>Tu elección de idioma</strong>, si pulsas el enlace de idioma: se guarda en una cookie de este navegador durante un año. Sin ella se usa el idioma que pide tu navegador y no se guarda nada.</li>
 		<li><strong>Una conexión en curso</strong>, durante diez minutos como máximo: un código de un solo uso que une la respuesta de Hevy con tu intento, y la dirección de red desde la que llegó esa respuesta, para que solo un navegador en esa dirección pueda recoger la conexión.</li>
-		<li><strong>Un enlace de equipo, solo si lo creas</strong>: los partidos y entrenos que decidiste compartir (deporte, día, hora, duración) y, si quieres, un nombre de equipo. Cualquiera que tenga el enlace puede leer esa lista. No incluye tu nombre, tu usuario de Hevy, tus rutinas ni tus días de gimnasio. Se desactiva en la página «Tu semana»; también se elimina cuando eliminas tus datos.</li>
+		<li><strong>Un enlace de equipo, solo si lo creas</strong>: los partidos y entrenos que decidiste compartir (deporte, día, hora, duración) y, si quieres, un nombre de equipo. Cualquiera que tenga el enlace puede leer esa lista. No incluye tu nombre, tu usuario de Hevy, tus rutinas ni tus días de pesas. Se desactiva en la página «Tu semana»; también se elimina cuando eliminas tus datos.</li>
 	</ul>
 	<p>La demo usa datos inventados y no guarda nada.</p>
 

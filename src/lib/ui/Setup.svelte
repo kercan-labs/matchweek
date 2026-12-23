@@ -88,12 +88,52 @@
 
 	/** The sport cards are shown first, and again each time another session is added. */
 	let picking = $state(initial.schedule.events.length === 0);
+	/** The session whose fields are open; the others show one line. */
+	let openId = $state<string | undefined>(undefined);
+	/** A usual week for the three sports most people here play: offered whole, and changed where it differs. */
+	const TYPICAL: Partial<Record<Sport, { kind: 'match' | 'practice'; weekday: Weekday; startMinute: number }[]>> = {
+		football: [
+			{ kind: 'practice', weekday: 1, startMinute: 20 * 60 },
+			{ kind: 'practice', weekday: 3, startMinute: 20 * 60 },
+			{ kind: 'match', weekday: 6, startMinute: 11 * 60 }
+		],
+		basketball: [
+			{ kind: 'practice', weekday: 1, startMinute: 20 * 60 + 30 },
+			{ kind: 'practice', weekday: 3, startMinute: 20 * 60 + 30 },
+			{ kind: 'match', weekday: 5, startMinute: 18 * 60 }
+		],
+		padel: [
+			{ kind: 'practice', weekday: 2, startMinute: 19 * 60 + 30 },
+			{ kind: 'match', weekday: 5, startMinute: 10 * 60 }
+		]
+	};
+	let typical = $state(false);
+	const blank = () => ({ levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false });
+	/** One more practice of the sport already entered, on the first day that has nothing yet. */
+	function addPractice() {
+		const last = events.at(-1);
+		if (!last || events.length >= 14) return;
+		const taken = new Set(events.map((e) => e.weekday));
+		const weekday = ([1, 3, 0, 2, 4, 5, 6] as Weekday[]).find((d) => !taken.has(d)) ?? 1;
+		const id = newId();
+		events.push({ id, sport: last.sport, kind: 'practice', weekday, startMinute: 20 * 60, ...blank(), ...(last.sport === 'other' ? { name: last.name, levels: { ...last.levels } } : {}) });
+		openId = id;
+	}
 	function addEvent(sport: Sport) {
 		picking = false;
 		if (events.length >= 14) return;
+		const week = TYPICAL[sport];
+		if (week && events.length === 0) {
+			// The first sport, and one with a usual week: the whole week, ready to accept.
+			for (const session of week) events.push({ id: newId(), sport, ...session, ...blank() });
+			typical = true;
+			return;
+		}
 		// A race or a competition day is usually one date, not every week; a league match is weekly.
 		const once = ONE_DATE.includes(sport);
-		events.push({ id: newId(), sport, kind: 'match', weekday: 5, startMinute: (once ? 9 : 20) * 60, levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false, ...(once ? { date: iso(nextOccurrence(5, 9 * 60)) } : {}) });
+		const id = newId();
+		events.push({ id, sport, kind: 'match', weekday: 5, startMinute: (once ? 9 : 20) * 60, ...blank(), ...(once ? { date: iso(nextOccurrence(5, 9 * 60)) } : {}) });
+		openId = id;
 	}
 
 	const liftDays = $derived(days.filter((d) => d.on).length);
@@ -140,20 +180,22 @@
 
 {#if step === 1}
 	<section class="setup" aria-labelledby="s1">
-		<h2 id="s1">{t`When do you play, race or compete?`}</h2>
-		<p class="muted">{events.length ? t`Your matches and practices in a normal week.` : t`Start with your sport. You can add more than one.`}</p>
+		<h2 id="s1">{events.length ? t`When do you play, race or compete?` : t`What do you play?`}</h2>
+		<p class="muted">{typical ? t`A usual week to start from. Change what is different for you.` : events.length ? t`Your matches and practices in a normal week.` : t`Start with your sport. You can add more than one.`}</p>
 		{#each events as event, i (event.id)}
 			{const words = $derived(profileOf(event))}
-			<fieldset class="row-card">
+			<fieldset class={['row-card', openId !== event.id && 'closed']}>
 				<legend class="visually-hidden">{t`Session ${i + 1}`}</legend>
 				<div class="row-head">
 					<span class="tile sport" aria-hidden="true"><Glyph name={event.sport} /></span>
 					<span class="name">
 						<strong>{eventLabel(event, event.kind)}</strong>
-						<span class="muted small">{event.date ?? cap(dayEvery(event.weekday))} · {clock(event.startMinute)}</span>
+						<span class="muted small when">{event.date ?? cap(dayEvery(event.weekday))} · {clock(event.startMinute)}</span>
 					</span>
+					<button type="button" class="link" aria-expanded={openId === event.id} onclick={() => (openId = openId === event.id ? undefined : event.id)}>{openId === event.id ? t`Done` : t`Change`}</button>
 					<button type="button" class="link remove" onclick={() => events.splice(i, 1)}>{t`Remove`}</button>
 				</div>
+				{#if openId === event.id}
 				<label>{t`Sport`}
 					<select bind:value={event.sport}>
 						{#each SPORTS as s (s)}<option value={s}>{sportLabel(s)}</option>{/each}
@@ -286,6 +328,7 @@
 						{/each}
 					</div>
 				{/if}
+				{/if}
 			</fieldset>
 		{/each}
 		{#if picking}
@@ -299,10 +342,13 @@
 				{#if events.length}<button type="button" class="link" onclick={() => (picking = false)}>{t`Cancel`}</button>{/if}
 			</fieldset>
 		{:else if events.length < 14}
-			<p><button type="button" class="secondary" onclick={() => (picking = true)}>{t`+ Add a match or practice`}</button></p>
+			<p class="add-row">
+				{#if events.length}<button type="button" class="secondary" onclick={addPractice}>{t`+ Practice`}</button>{/if}
+				<button type="button" class="secondary" onclick={() => (picking = true)}>{t`+ Match or another sport`}</button>
+			</p>
 		{/if}
 		<div class="actions">
-			<button type="button" class="primary" onclick={() => go(2)}>{t`Next: lifting days`}</button>
+			<button type="button" class={events.length ? 'primary' : 'secondary'} onclick={() => go(2)}>{t`Next: lifting days`}</button>
 			{#if oncancel}<button type="button" class="link" onclick={oncancel}>{t`Cancel`}</button>{/if}
 		</div>
 	</section>
@@ -391,7 +437,7 @@
 		<ul class="recap">
 			<li>
 				<strong>{events.length === 1 ? t`1 sport session:` : t`${events.length} sport sessions:`}</strong>
-				{events.length ? events.map((e) => `${e.date ?? dayShort(e.weekday)} ${clock(e.startMinute)} ${sportShort(e.sport)}`).join(', ') : t`none yet`}
+				{events.length ? events.map((e) => `${e.date ?? dayShort(e.weekday)} ${clock(e.startMinute)} ${eventLabel(e, e.kind)}`).join(', ') : t`none yet`}
 			</li>
 			<li>
 				<strong>{liftDays === 1 ? t`1 lifting day:` : t`${liftDays} lifting days:`}</strong>

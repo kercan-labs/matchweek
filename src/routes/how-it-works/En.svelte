@@ -9,7 +9,7 @@
 	<p>Gym days and home days. A routine that needs gym equipment never lands on a home day. What each routine trains is read from its exercises, sets and equipment, never from its name; you can correct any routine that was read wrongly.</p>
 
 	<h2>3. Get your week</h2>
-	<p>One card per day and one sentence per change. Under "Why?" on a card: which sets were left out, the rule that was applied, how strong its evidence is, who was studied, and the sources.</p>
+	<p>One line per day and one sentence per change. Under "Why?" on a changed day: which sets were left out, the rule that was applied, how strong its evidence is, who was studied, and the sources.</p>
 	<ul>
 		<li><strong>Unchanged:</strong> the session is far enough from your sport to do as written.</li>
 		<li><strong>Lighter:</strong> sets are left out or taken off failure. Weight is never raised and nothing is ever added.</li>

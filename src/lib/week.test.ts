@@ -82,19 +82,19 @@ describe('routines named with Turkish day prefixes, six days a week', () => {
 		expect(dayOf(week, 'Lower')).toBe('Saturday');
 		const lower = card(week, 'Lower');
 		expect(lower.trimmed).toBeUndefined();
-		expect(lower.moved?.text).toBe("Moved from Wednesday: it's the day before your volleyball match.");
+		expect(lower.moved?.text).toBe('Moved from Wednesday: Wednesday is the day before your volleyball match.');
 		expect(lower.moved?.rule).toBe('R1');
 	});
 
 	it('swaps the session that was there into the freed day and says why', () => {
 		expect(dayOf(week, 'Home Upper + Core')).toBe('Wednesday');
-		expect(card(week, 'Home Upper + Core').moved?.text).toBe('Moved from Saturday to make room for Lower.');
+		expect(card(week, 'Home Upper + Core').moved?.text).toBe('Moved from Saturday to make room for Lower. Nothing limits this session on its new day.');
 	});
 
 	it('cuts down the session that has no clean day, and offers the free day where it fits', () => {
 		const full = card(week, 'Home Full Body');
 		expect(dayOf(week, 'Home Full Body')).toBe('Friday');
-		expect(full.trimmed?.text).toBe('Lighter: your volleyball match ended 19 h earlier.');
+		expect(full.trimmed?.text).toBe("Lighter: it is 19 h after Thursday's volleyball match.");
 		expect(full.trimmed?.changes.map((c) => `${c.title} ${c.before}>${c.after}`)).toEqual([
 			'Bulgarian Split Squat (Dumbbell) 3>2',
 			'Single Leg Romanian Deadlift (Dumbbell) 3>2'

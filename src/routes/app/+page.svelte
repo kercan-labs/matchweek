@@ -112,15 +112,15 @@
 				</p>
 			{/if}
 		</div>
-	</div>
 	<div class="toolbar">
-		{#if writes.length && week.problems.length === 0 && !inHevy}<a class="button primary" href="#send">{t`Send to Hevy`}</a>{/if}
+		{#if writes.length && week.problems.length === 0 && !inHevy}<a class="button primary only-narrow" href="#send">{t`Review and send`}</a>{/if}
 		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>{t`Edit my week`}</button>
 		<form method="POST" action="/app/refresh">
 			{#if asked}<input type="hidden" name="week" value={asked} />{/if}
-			<button class="secondary" type="submit">{t`Regenerate`}</button>
+			<button class="secondary" type="submit">{t`Refresh from Hevy`}</button>
 		</form>
 		<a class="button secondary" href={week.next ? '/app?week=this' : '/app?week=next'}>{week.next ? t`Show this week` : t`Plan next week`}</a>
+	</div>
 	</div>
 
 	{#if form && 'error' in form && form.error}
@@ -171,85 +171,90 @@
 		</p>
 	{/if}
 
-	<PlanView {week} onfix={() => { startStep = 2; editing = true; }} />
-
-	{#if !week.load.lighterOn && !week.load.suggestLighter && week.lifts > 0}
-		<p><button type="button" class="secondary" onclick={() => void save({ ...schedule, lightUntil: week.until })}>{t`Make this a lighter week (deload)`}</button></p>
-	{/if}
-
-	{#if sends.length && week.problems.length === 0}
-		<form method="POST" action="?/send" class="send" id="send">
-			<input type="hidden" name="week" value={week.next ? 'next' : 'this'} />
-			<p><strong>{writes.length === 0 ? t`Your Hevy account is full` : inHevy ? t`Already in Hevy. Changed something? Send again.` : updating ? t`Update your week in Hevy` : t`Send your week to Hevy`}</strong></p>
-			{#if week.limited}
-				<p>
-					{writes.length ? t`Hevy's free plan holds four routines, so only changed sessions are copied.` : t`Hevy's free plan holds four routines, so nothing can be copied.`}
-					{#if kept.some((k) => k.changed)}{t`For a lighter session with no copy, follow the sets under "Why?" on its card.`}{/if}
-				</p>
-			{/if}
-			<ul>
-				{#each sends as item (item.routineId)}
-					<li>
-						{#if item.action === 'keep'}
-							{item.changed ? t`${item.day}: use your own routine "${item.originalTitle}", with the changes shown above` : t`${item.day}: use your own routine "${item.originalTitle}" (unchanged)`}
-						{:else}
-							{item.newTitle}
-						{/if}
-						<input type="hidden" name="routine" value="{item.routineId}|{item.digest}" />
-					</li>
-				{/each}
-			</ul>
-			{#if kept.length && writes.length}
-				<p>{updating ? t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy, replacing the copies already there: train those from that folder, and the others from your own routines. Your own routines are never changed.` : t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy: train those from that folder, and the others from your own routines. Your own routines are never changed.`}</p>
-			{:else if writes.length}
-				<p>{updating ? t`Copies your week into a "Matchweek" folder in Hevy, replacing the copies already there. Train from that folder. Your own routines are never changed.` : t`Copies your week into a "Matchweek" folder in Hevy. Train from that folder. Your own routines are never changed.`}</p>
-			{/if}
+	<PlanView {week} onfix={() => { startStep = 2; editing = true; }}>
+		{#snippet side()}
+			{#if sends.length && week.problems.length === 0}
+				<form method="POST" action="?/send" class="send" id="send">
+					<input type="hidden" name="week" value={week.next ? 'next' : 'this'} />
+					<p><strong>{writes.length === 0 ? t`Your Hevy account is full` : inHevy ? t`Already in Hevy. Changed something? Send again.` : updating ? t`Update your week in Hevy` : t`Send your week to Hevy`}</strong></p>
+					{#if week.limited}
+						<p>
+							{writes.length ? t`Hevy's free plan holds four routines, so only changed sessions are copied.` : t`Hevy's free plan holds four routines, so nothing can be copied.`}
+							{#if kept.some((k) => k.changed)}{t`For a lighter session with no copy, follow the sets under "Why?" on its card.`}{/if}
+						</p>
+					{/if}
+					<ul>
+						{#each sends as item (item.routineId)}
+							<li>
+								{#if item.action === 'keep'}
+									{item.changed ? t`${item.day}: use your own routine "${item.originalTitle}", with the changes shown above` : t`${item.day}: use your own routine "${item.originalTitle}" (unchanged)`}
+								{:else}
+									{item.newTitle}
+								{/if}
+								<input type="hidden" name="routine" value="{item.routineId}|{item.digest}" />
+							</li>
+						{/each}
+					</ul>
+					{#if kept.length && writes.length}
+						<p>{updating ? t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy, replacing the copies already there: train those from that folder, and the others from your own routines. Your own routines are never changed.` : t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy: train those from that folder, and the others from your own routines. Your own routines are never changed.`}</p>
+					{:else if writes.length}
+						<p>{updating ? t`Copies your week into a "Matchweek" folder in Hevy, replacing the copies already there. Train from that folder. Your own routines are never changed.` : t`Copies your week into a "Matchweek" folder in Hevy. Train from that folder. Your own routines are never changed.`}</p>
+					{/if}
+					{#if writes.some((w) => /\bMD\b/.test(w.newTitle))}<p class="muted">{t`MD is match day: MD-2 is two days before it, MD+1 the day after.`}</p>{/if}
 			{#if inHevy}<p class="muted">{t`To change an exercise, edit your own routine and send again.`}</p>{/if}
-			{#if week.leftover}<p class="muted">{week.leftover === 1 ? t`One copy from an earlier week will be marked "Old".` : t`${week.leftover} copies from an earlier week will be marked "Old".`}</p>{/if}
-			{#if week.mayNotFit}<p class="muted">{t`If your Hevy plan holds only four routines, changed days are copied and you use your own routines for the rest.`}</p>{/if}
-			{#if writes.length}
-				<div class="actions"><button class={inHevy ? 'secondary' : 'primary'} type="submit">{inHevy ? t`Send again` : t`Confirm and send to Hevy`}</button></div>
+					{#if week.leftover}<p class="muted">{week.leftover === 1 ? t`One copy from an earlier week will be marked "Old".` : t`${week.leftover} copies from an earlier week will be marked "Old".`}</p>{/if}
+					{#if week.mayNotFit}<p class="muted">{t`On Hevy's free plan (four routines in all) there may be room for the changed sessions only; the others you do from your own routines.`}</p>{/if}
+					{#if writes.length}
+						<div class="actions"><button class={inHevy ? 'secondary' : 'primary'} type="submit">{inHevy ? t`Send again` : t`Confirm and send to Hevy`}</button></div>
+					{/if}
+				</form>
 			{/if}
-		</form>
-	{/if}
-
-	<details class="panel team" open={Boolean(form && ('shared' in form || 'unshared' in form || 'teamError' in form))}>
-		<summary>{t`Share your team's fixtures`}</summary>
-		{#if form && 'teamError' in form && form.teamError}<p class="banner warn" role="alert">{form.teamError}</p>{/if}
-		{#if data.team}
-			<p>{#if form && 'shared' in form}<strong>{t`Link updated.`}</strong> {/if}{data.team.name ? t`Send this link to your teammates. It shows only the sessions below and the name "${data.team.name}": not your name, your routines or anything from Hevy.` : t`Send this link to your teammates. It shows only the sessions below: not your name, your routines or anything from Hevy.`}</p>
-			<div class="copy">
-				<input type="text" readonly value={data.team.url} aria-label={t`Team link`} onfocus={(e) => e.currentTarget.select()} />
-				<button type="button" class="secondary" onclick={() => void copyLink(data.team!.url)}>{copied ? t`Copied` : t`Copy link`}</button>
-			</div>
-			<ul>{#each data.team.lines as line, i (i)}<li>{line}</li>{/each}</ul>
-			<form method="POST" action="?/unshare">
-				<button class="danger" type="submit">{t`Switch this link off`}</button>
-			</form>
-			<p class="muted">{t`Switching it off stops the link for everyone at once. Teammates who already added the fixtures keep their own copy. A new link gets a new address.`}</p>
-			<p><strong>{t`Fixtures changed?`}</strong> {t`Choose what the link should show now; its address stays the same.`}</p>
-		{:else}
-			{#if form && 'unshared' in form}<p class="banner" role="status">{t`The link is switched off. Its address no longer works.`}</p>{/if}
-			<p>{t`One player enters the team's matches and practices; everyone else opens a link, adds them to their own week and connects their own Hevy. The link shares the sessions you tick and nothing else: not your name, your routines, your lifting days or anything from Hevy.`}</p>
-		{/if}
-		{#if schedule.events.length}
-			<form method="POST" action="?/share" class="share">
-				{#each schedule.events as e (e.id)}
-					<label class="check"><input type="checkbox" name="event" value={e.id} checked /> {fixtureLine(e)}</label>
-				{/each}
-				<label>{t`Team name (optional)`}<input type="text" name="name" maxlength="40" value={data.team?.name ?? ''} autocomplete="off" /></label>
-				<div class="actions"><button class="secondary" type="submit">{data.team ? t`Update the link` : t`Create a team link`}</button></div>
-			</form>
-		{:else}
-			<p class="muted">{t`Add your matches under "Edit my week" first.`}</p>
-		{/if}
-	</details>
-
-	<LoadHistory load={week.load} />
-	<details class="panel">
-		<summary>{t`Before your last competitions`}</summary>
-		<Lookback sessions={data.sessions} events={schedule.events} timeZone={schedule.timeZone} now={data.now} />
-	</details>
+		{/snippet}
+		{#snippet more()}
+			<LoadHistory load={week.load}>
+				{#snippet actions()}
+					{#if !week.load.lighterOn && !week.load.suggestLighter && week.lifts > 0}
+						<p><button type="button" class="secondary" onclick={() => void save({ ...schedule, lightUntil: week.until })}>{t`Make this a lighter week (deload)`}</button></p>
+					{/if}
+				{/snippet}
+			</LoadHistory>
+			<details class="panel">
+				<summary>{t`Leg work before your last competitions`}</summary>
+				<Lookback sessions={data.sessions} events={schedule.events} timeZone={schedule.timeZone} now={data.now} />
+			</details>
+			<details class="panel team" open={Boolean(form && ('shared' in form || 'unshared' in form || 'teamError' in form))}>
+				<summary>{t`Share your team's fixtures`}</summary>
+				{#if form && 'teamError' in form && form.teamError}<p class="banner warn" role="alert">{form.teamError}</p>{/if}
+				{#if data.team}
+					<p>{#if form && 'shared' in form}<strong>{t`Link updated.`}</strong> {/if}{data.team.name ? t`Send this link to your teammates. It shows only the sessions below and the name "${data.team.name}": not your name, your routines or anything from Hevy.` : t`Send this link to your teammates. It shows only the sessions below: not your name, your routines or anything from Hevy.`}</p>
+					<div class="copy">
+						<input type="text" readonly value={data.team.url} aria-label={t`Team link`} onfocus={(e) => e.currentTarget.select()} />
+						<button type="button" class="secondary" onclick={() => void copyLink(data.team!.url)}>{copied ? t`Copied` : t`Copy link`}</button>
+					</div>
+					<ul>{#each data.team.lines as line, i (i)}<li>{line}</li>{/each}</ul>
+					<form method="POST" action="?/unshare">
+						<button class="danger" type="submit">{t`Switch this link off`}</button>
+					</form>
+					<p class="muted">{t`Switching it off stops the link for everyone at once. Teammates who already added the fixtures keep their own copy. A new link gets a new address.`}</p>
+					<p><strong>{t`Fixtures changed?`}</strong> {t`Choose what the link should show now; its address stays the same.`}</p>
+				{:else}
+					{#if form && 'unshared' in form}<p class="banner" role="status">{t`The link is switched off. Its address no longer works.`}</p>{/if}
+					<p>{t`One player enters the team's matches and practices; everyone else opens a link, adds them to their own week and connects their own Hevy. The link shares the sessions you tick and nothing else: not your name, your routines, your lifting days or anything from Hevy.`}</p>
+				{/if}
+				{#if schedule.events.length}
+					<form method="POST" action="?/share" class="share">
+						{#each schedule.events as e (e.id)}
+							<label class="check"><input type="checkbox" name="event" value={e.id} checked /> {fixtureLine(e)}</label>
+						{/each}
+						<label>{t`Team name (optional)`}<input type="text" name="name" maxlength="40" value={data.team?.name ?? ''} autocomplete="off" /></label>
+						<div class="actions"><button class="secondary" type="submit">{data.team ? t`Update the link` : t`Create a team link`}</button></div>
+					</form>
+				{:else}
+					<p class="muted">{t`Add your matches under "Edit my week" first.`}</p>
+				{/if}
+			</details>
+		{/snippet}
+	</PlanView>
 {/if}
 
 <details class="panel account-panel">

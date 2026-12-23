@@ -16,12 +16,17 @@ async function connectAs(page: Page, name: string) {
 /** Step 1 of the setup: one more session, then set each field. */
 async function addEvent(page: Page, sport: string, day: string, time: string, minutes?: number) {
 	// The sport cards are open on an empty week; otherwise "+ Add" opens them.
-	const add = page.getByRole('button', { name: '+ Add a match or practice' });
+	const add = page.getByRole('button', { name: '+ Match or another sport' });
 	const picker = page.getByRole('group', { name: 'Pick a sport' });
 	await expect(add.or(picker)).toBeVisible();
 	if (!(await picker.isVisible())) await add.click();
 	await picker.getByRole('button', { name: sport, exact: true }).click();
 	const row = page.locator('fieldset.row-card').last();
+	// Football, padel and basketball arrive as a whole usual week: these tests keep one session of it.
+	if (!(await row.getByLabel('Sport').isVisible())) {
+		while ((await page.locator('fieldset.row-card').count()) > 1) await page.locator('fieldset.row-card').first().getByRole('button', { name: 'Remove' }).click();
+		await row.getByRole('button', { name: 'Change' }).click();
+	}
 	await expect(row.getByLabel('Sport')).toHaveValue(/.+/);
 	await row.getByLabel('Sport').selectOption({ label: sport });
 	await row.getByLabel('Day').selectOption({ label: day });
@@ -53,11 +58,26 @@ test('demo shows a plan with one card per day and the reasons folded away', asyn
 	// The first athlete is a Sunday-league footballer: the Friday leg day swaps with Wednesday, nothing is cut.
 	const wednesday = dayCard(page, 'Wednesday');
 	await expect(wednesday.getByText('moved', { exact: true })).toBeVisible();
-	await expect(wednesday.getByText('Moved from Friday: your football match is 2 days away.')).toBeVisible();
+	// The reason is said about the day the session left: the match is two days from Friday, not from Wednesday.
+	await expect(wednesday.getByText('Moved from Friday: Friday is 2 days before your football match.')).toBeVisible();
+	// A day with nothing to decide is one line, and the rules and suggestions stay folded.
+	await expect(dayCard(page, 'Monday').locator('details')).toHaveCount(0);
+	// "Why?" is offered only where there is something to read, and opens on a plain sentence before the sources.
+	await expect(dayCard(page, 'Friday').getByText('Nothing limits this session on its new day.')).toBeVisible();
+	await expect(dayCard(page, 'Friday').getByText('Why?')).toHaveCount(0);
+	await wednesday.getByText('Why?').click();
+	await expect(wednesday.getByText(/A leg session this size is kept at least \d+ h away from the start\./)).toBeVisible();
+	await wednesday.getByText('Why?').click();
+	await expect(page.getByText('MD is match day: MD-2 is two days before it, MD+1 the day after.')).toBeVisible();
+	await expect(page.getByText('After a match, hard leg work waits')).toBeHidden();
+	await expect(page.getByRole('group', { name: 'Sample athletes' }).getByRole('button')).toHaveText(['Football', 'Padel', 'Basketball']);
 	// What a send would put into Hevy is shown without connecting.
 	const folder = page.getByRole('region', { name: 'What lands in Hevy' });
-	await expect(folder.getByText('Wed · Legs (moved)')).toBeVisible();
+	await expect(folder.getByText('Wed · MD-4 · Legs (moved)')).toBeVisible();
 	await expect(folder.getByText('Fri · MD-2 · Pull (moved)')).toBeVisible();
+	await page.getByRole('button', { name: 'Basketball', exact: true }).click();
+	await expect(dayCard(page, 'Saturday').getByText('Basketball match')).toBeVisible();
+	await page.getByText('More', { exact: true }).click();
 	await page.getByRole('button', { name: 'Two match nights' }).click();
 	await expect(wednesday.getByText('lighter', { exact: true })).toBeVisible();
 	await expect(wednesday.getByText("Lighter: it's the day before your volleyball match.")).toBeVisible();
@@ -92,7 +112,11 @@ test('the setup keeps exactly what was chosen, and it can be changed later', asy
 
 	const rows = page.locator('fieldset.row-card');
 	await expect(rows).toHaveCount(2);
+	// One session is open at a time; the others show one line, with their day and hour.
+	await expect(rows.nth(0).getByText('Tuesdays · 21:30')).toBeVisible();
+	await rows.nth(0).getByRole('button', { name: 'Change' }).click();
 	await expect(rows.nth(0).getByLabel('Sport')).toHaveValue('fiveaside');
+	await rows.nth(1).getByRole('button', { name: 'Change' }).click();
 	await expect(rows.nth(1).getByLabel('Sport')).toHaveValue('volleyball');
 	await expect(rows.nth(1).getByLabel('Day')).toHaveValue('3');
 	await expect(rows.nth(1).getByLabel('Starts')).toHaveValue('21:30');
@@ -118,6 +142,7 @@ test('the setup keeps exactly what was chosen, and it can be changed later', asy
 	await page.getByRole('button', { name: 'Edit my week' }).click();
 	const saved = page.locator('fieldset.row-card');
 	await expect(saved).toHaveCount(2);
+	await saved.nth(1).getByRole('button', { name: 'Change' }).click();
 	await expect(saved.nth(1).getByLabel('Length (min)')).toHaveValue('120');
 	await saved.nth(1).getByLabel('Starts').fill('20:00');
 	await saved.nth(0).getByRole('button', { name: 'Remove' }).click();
@@ -129,7 +154,7 @@ test('the setup keeps exactly what was chosen, and it can be changed later', asy
 	await page.getByRole('button', { name: 'Generate my week' }).click();
 	await expect(dayCard(page, 'Thursday').getByText('20:00')).toBeVisible();
 	await expect(page.getByText('5-a-side / futsal match')).toHaveCount(0);
-	await expect(dayCard(page, 'Tuesday').getByText('06:30 · Gym')).toBeVisible();
+	await expect(dayCard(page, 'Tuesday').getByText('06:30')).toBeVisible();
 	await expect(dayCard(page, 'Saturday').getByText('Rest')).toBeVisible();
 	await expect(page.getByText('Plan updated from Hevy just now.')).toHaveCount(0);
 });
@@ -166,7 +191,7 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 
 	// Regenerating re-reads Hevy; the copies are not planned as routines of their own.
 	await page.goto('/app');
-	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
 	await expect(page.getByText('Plan updated from Hevy just now.')).toBeVisible();
 	await expect(dayCard(page, 'Wednesday').getByText('lighter', { exact: true })).toBeVisible();
 	await expect(dayCard(page, 'Friday').getByText('Rest')).toBeVisible();
@@ -230,7 +255,7 @@ test('a free Hevy account: what fits is copied, the rest is left to the original
 	await page.getByRole('button', { name: 'Next: lifting days' }).click();
 	await page.getByRole('button', { name: 'Next: your week' }).click();
 	await page.getByRole('button', { name: 'Generate my week' }).click();
-	await expect(page.getByText('If your Hevy plan holds only four routines, changed days are copied')).toBeVisible();
+	await expect(page.getByText('there may be room for the changed sessions only')).toBeVisible();
 
 	// Three routines of her own and room for one more: the lighter leg day gets it.
 	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
@@ -301,7 +326,7 @@ test('a connection revoked in Hevy signs the user out and deletes their data', a
 	await generate(page);
 	await control('revoke');
 	// Regenerating has to talk to Hevy again, finds the connection gone and signs the user out.
-	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
 	await expect(page).toHaveURL(/\/\?connect=expired$/);
 	await page.goto('/app');
 	await expect(page).toHaveURL(/\/$/);
@@ -347,6 +372,7 @@ test('a team link shares the fixtures and nothing else, and can be switched off'
 	await expect(mate).toHaveURL(/\/app\?team=added$/);
 	await expect(mate.getByRole('heading', { name: 'Set up your week' })).toBeVisible();
 	const row = mate.locator('fieldset.row-card').first();
+	await row.getByRole('button', { name: 'Change' }).click();
 	await expect(row.getByLabel('Sport')).toHaveValue('football');
 	await expect(row.getByLabel('Day')).toHaveValue('5');
 	await expect(mate.locator('fieldset.row-card')).toHaveCount(1);
@@ -473,17 +499,17 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	await expect(page.getByRole('heading', { name: 'Semana de demo' })).toBeVisible();
 	const miercoles = dayCard(page, 'Miércoles');
 	await expect(miercoles.getByText('movida', { exact: true })).toBeVisible();
-	await expect(miercoles.getByText('Movida del viernes: faltan 2 días para tu partido de fútbol.')).toBeVisible();
+	await expect(miercoles.getByText('Movida del viernes: el viernes te tocaba 2 días antes de tu partido de fútbol.')).toBeVisible();
 	const carpeta = page.getByRole('region', { name: 'Lo que llega a Hevy' });
-	await expect(carpeta.getByText('Mié · Pierna (movida)')).toBeVisible();
-	await expect(carpeta.getByText('Vie · MD-2 · Tirón (movida)')).toBeVisible();
+	await expect(carpeta.getByText('Mié · MD-4 · Pierna (movida)')).toBeVisible();
+	await expect(carpeta.getByText('Vie · MD-2 · Tracción (movida)')).toBeVisible();
 
 	// The header link changes the language and keeps what the page was showing.
 	await page.goto('/demo?athlete=padel');
 	await page.getByRole('link', { name: 'English' }).click();
 	await expect(page).toHaveURL(/\/demo\?athlete=padel$/);
 	// The link opened the padel week, not the first athlete's.
-	await expect(page.getByRole('button', { name: 'Padel tournament' })).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('button', { name: 'Padel', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('heading', { name: 'Demo week' })).toBeVisible();
 	// The choice is kept on the next page, against the browser's own language.
@@ -507,7 +533,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	let row = page.locator('fieldset.row-card').last();
 	await row.getByLabel('Día').selectOption({ label: 'Martes' });
 	await row.getByLabel('Empieza').fill('21:30');
-	await page.getByRole('button', { name: '+ Añadir un partido o un entreno' }).click();
+	await page.getByRole('button', { name: '+ Partido u otro deporte' }).click();
 	await picker.getByRole('button', { name: 'Voleibol', exact: true }).click();
 	row = page.locator('fieldset.row-card').last();
 	await row.getByLabel('Día').selectOption({ label: 'Jueves' });
@@ -529,7 +555,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 
 	// Sending again finds the Spanish-named copies and updates them: no duplicates.
 	await page.goto('/app');
-	await page.getByRole('button', { name: 'Recalcular' }).click();
+	await page.getByRole('button', { name: 'Actualizar desde Hevy' }).click();
 	await expect(page.getByText('Plan recién actualizado desde Hevy.')).toBeVisible();
 	await expect(dayCard(page, 'Viernes').getByText('Descanso')).toBeVisible();
 	await page.getByRole('button', { name: 'Volver a enviar' }).click();
@@ -538,11 +564,57 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 
 	// Switching to English afterwards renames the same copies instead of adding new ones.
 	await page.getByRole('link', { name: 'English' }).click();
-	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
 	await page.getByRole('button', { name: /Send again|Confirm and send to Hevy/ }).click();
 	await expect(page.getByText(/Sent to Hevy/)).toBeVisible();
 	const after: { title: string; folder_id: number | null }[] = await control('routines');
 	expect(after.filter((r) => r.folder_id === 1).map((r) => r.title).sort()).toEqual(['Thu · MD · Pull', 'Tue · MD · Push', 'Wed · MD+1 / MD-1 · Legs (lighter)']);
 	expect(errors).toEqual([]);
 	await context.close();
+});
+
+test('a footballer accepts the usual week and reaches the plan in five taps or fewer', async ({ page }) => {
+	await control('user?name=marta');
+	await page.goto('/');
+	await page.getByRole('link', { name: /connect hevy/i }).first().click();
+	await expect(page.getByRole('heading', { name: 'Set up your week' })).toBeVisible();
+
+	let taps = 0;
+	const tap = async (name: string) => {
+		taps++;
+		await page.getByRole('button', { name, exact: true }).click();
+	};
+	await tap('Football (11-a-side)');
+	// The whole usual week is there, one line each, ready to accept.
+	const rows = page.locator('fieldset.row-card');
+	await expect(rows).toHaveCount(3);
+	await expect(rows.nth(0)).toContainText('Football practice');
+	await expect(rows.nth(0)).toContainText('Tuesdays · 20:00');
+	await expect(rows.nth(2)).toContainText('Football match');
+	await expect(rows.nth(2)).toContainText('Sundays · 11:00');
+	await expect(page.getByLabel('Sport')).toHaveCount(0);
+	await tap('Next: lifting days');
+	await tap('Next: your week');
+	await tap('Generate my week');
+	await expect(page.getByRole('heading', { name: /^(Your|Next) week$/ })).toBeVisible();
+	expect(taps).toBeLessThanOrEqual(5);
+	await expect(dayCard(page, 'Tuesday').getByText('Football practice')).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText('Football practice')).toBeVisible();
+	await expect(dayCard(page, 'Sunday').getByText('Football match')).toBeVisible();
+
+	// One more practice is one tap, on a day that has nothing yet, and opens to be changed.
+	await page.getByRole('button', { name: 'Edit my week' }).click();
+	await page.getByRole('button', { name: '+ Practice' }).click();
+	await expect(rows).toHaveCount(4);
+	await expect(rows.nth(3).getByLabel('Type')).toHaveValue('practice');
+	await expect(rows.nth(3).getByLabel('Sport')).toHaveValue('football');
+	await expect(rows.nth(3).getByLabel('Day')).toHaveValue('0');
+});
+
+test('the sport tiles on the first page open that sport\'s sample week', async ({ page }) => {
+	await page.goto('/');
+	await page.getByRole('link', { name: /Basketball/ }).click();
+	await expect(page).toHaveURL(/\/demo\?athlete=basketball$/);
+	await expect(page.getByRole('button', { name: 'Basketball', exact: true })).toHaveAttribute('aria-pressed', 'true');
+	await expect(dayCard(page, 'Saturday').getByText('Basketball match')).toBeVisible();
 });

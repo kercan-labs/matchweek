@@ -6,10 +6,10 @@
 	<p>Partidos, carreras, competiciones y entrenos, con su hora de inicio. Un entreno se puede marcar como suave, y entonces no limita nada a su alrededor. Una competición se puede marcar como la importante, y entonces el gimnasio se queda en más o menos la mitad de las series en los días previos.</p>
 
 	<h2>2. Di cuándo y dónde haces pesas</h2>
-	<p>Días de gimnasio y días en casa. Una rutina que necesita material de gimnasio nunca cae en un día de casa. Lo que trabaja cada rutina se lee de sus ejercicios, series y material, nunca de su nombre; puedes corregir cualquier rutina que se haya interpretado mal.</p>
+	<p>Días de gimnasio y días en casa. Una rutina que necesita material de gimnasio nunca cae en un día en casa. Lo que trabaja cada rutina se lee de sus ejercicios, series y material, nunca de su nombre; puedes corregir cualquier rutina que se haya interpretado mal.</p>
 
 	<h2>3. Recibe tu semana</h2>
-	<p>Una tarjeta por día y una frase por cambio. En «¿Por qué?», dentro de cada tarjeta: qué series se han quitado, la regla aplicada, lo sólida que es su evidencia, a quién se estudió y las fuentes.</p>
+	<p>Una línea por día y una frase por cambio. En «¿Por qué?», en cada día que cambia: qué series se han quitado, la regla aplicada, lo sólida que es su evidencia, a quién se estudió y las fuentes.</p>
 	<ul>
 		<li><strong>Sin cambios:</strong> la sesión queda lo bastante lejos de tu deporte para hacerla tal cual.</li>
 		<li><strong>Más ligera:</strong> se quitan series o se deja de llegar al fallo. Nunca se sube el peso ni se añade nada.</li>
@@ -26,7 +26,7 @@
 		<li><strong>Leer la lista de ejercicios de Hevy</strong>, para saber qué músculos trabaja cada ejercicio.</li>
 		<li><strong>Leer y escribir rutinas y carpetas</strong>, para planificar con tus rutinas y, solo cuando confirmas, guardar la semana como copias en una carpeta «Matchweek». Solo esas copias se actualizan.</li>
 	</ul>
-	<p>No pide tu perfil, tus medidas corporales ni nada más. Tus datos no van a ningún sitio salvo al servidor de esta aplicación: ningún modelo de IA, ninguna analítica, ninguna publicidad. Los detalles están en el <a href="/privacy">aviso de privacidad</a>.</p>
+	<p>No pide tu perfil, tus medidas corporales ni nada más. Tus datos no van a ningún sitio salvo al servidor de esta aplicación: ningún modelo de IA, ninguna analítica, ninguna publicidad. Los detalles están en la <a href="/privacy">política de privacidad</a>.</p>
 
 	<h2>Qué no es</h2>
 	<p>No es consejo médico, ni un programa de entrenamiento, ni un predictor de lesiones. Las reglas son valores prudentes sacados de estudios con deportistas en su mayoría entrenados, jóvenes y hombres; <a href="/evidence">la página de evidencia</a> (en inglés) dice en qué se apoya cada una y dónde es solo criterio propio.</p>
