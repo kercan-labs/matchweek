@@ -19,6 +19,7 @@
 	let busy = $state(false);
 	let failed = $state(false);
 	let confirmDelete = $state(false);
+	let typed = $state('');
 	let startStep = $state(1);
 	let copied = $state(false);
 
@@ -248,16 +249,32 @@
 	<summary>Account</summary>
 	<p class="muted">Connected as {data.username}.</p>
 	<form method="POST" action="/auth/logout"><button class="secondary" type="submit">Sign out</button></form>
-	{#if confirmDelete}
-		<div class="banner warn" role="alert">
-			<p><strong>Delete everything?</strong> Your tokens, your saved week and all cached Hevy data are removed from this app. Nothing in your Hevy account changes.</p>
-			<div class="actions">
-				<form method="POST" action="/account/delete"><button class="danger" type="submit">Yes, delete everything</button></form>
-				<button type="button" class="secondary" onclick={() => (confirmDelete = false)}>Cancel</button>
+	<div class="danger-zone">
+		<h3>Delete your data</h3>
+		{#if confirmDelete}
+			<div class="confirm-delete" role="alertdialog" aria-labelledby="delete-title" aria-describedby="delete-what">
+				<p id="delete-title"><strong>Delete everything Matchweek holds about you?</strong></p>
+				<div id="delete-what">
+					<ul>
+						<li><strong>Deleted from Matchweek:</strong> your saved week (sports, days, times), the connection to Hevy, the copy of your Hevy data kept here, your team link, and every sign-in.</li>
+						<li><strong>Not touched:</strong> your Hevy account, your workouts and your routines, including the copies in the "Matchweek" folder in Hevy.</li>
+						<li><strong>This cannot be undone.</strong> To come back you connect Hevy again and set your week up from the start.</li>
+					</ul>
+				</div>
+				<form method="POST" action="/account/delete">
+					<label>Type DELETE to confirm
+						<input type="text" name="confirm" bind:value={typed} autocomplete="off" autocapitalize="characters" spellcheck="false" />
+					</label>
+					<div class="actions">
+						<button class="danger solid" type="submit" disabled={typed.trim() !== 'DELETE'}>Delete my data for good</button>
+						<button type="button" class="secondary" onclick={() => { confirmDelete = false; typed = ''; }}>Cancel</button>
+					</div>
+				</form>
 			</div>
-		</div>
-	{:else}
-		<p><button type="button" class="danger" onclick={() => (confirmDelete = true)}>Disconnect &amp; delete my data</button></p>
-	{/if}
+		{:else}
+			<p class="muted">Removes everything Matchweek holds about you. Your Hevy account stays as it is.</p>
+			<p><button type="button" class="danger" onclick={() => (confirmDelete = true)}>Disconnect &amp; delete my data</button></p>
+		{/if}
+	</div>
 </details>
 <p class="muted">Not medical advice. With pain or a suspected injury, see a doctor or physiotherapist.</p>

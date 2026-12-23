@@ -231,7 +231,7 @@
 					<label>What is it called? (optional)
 						<input type="text" maxlength="30" placeholder="e.g. Rugby" value={event.name ?? ''} oninput={(e) => (event.name = e.currentTarget.value)} />
 					</label>
-					<p class="muted levels-head">How hard does it load each area? The plan uses these four answers, not the name.</p>
+					<p class="muted levels-head">How hard does it load each area? The plan uses these four answers, not the name. As a guide, "high" is: legs like football, shoulder like swimming or throwing, trunk like wrestling, jumping and sprinting like basketball or volleyball. No study has measured recovery for a sport you describe yourself, so adjust the levels if the plan does not match how you feel after playing.</p>
 					<div class="levels">
 						{#each ['legs', 'upper', 'trunk', 'jump'] as const as key (key)}
 							<label>{REGION[key]}

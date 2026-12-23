@@ -258,3 +258,12 @@ details.panel[open] { padding-bottom: 0.75rem; }
 .team form.share { margin-top: 0.5rem; }
 ul.fixtures { padding-left: 1.2rem; }
 ul.fixtures li { margin: 0.35rem 0; font-weight: 600; }
+
+/* Deleting data: apart from signing out, and plainly a dangerous action */
+.danger-zone { margin-top: 2rem; padding: 1rem; border: 1px solid var(--conflict); border-radius: 12px; }
+.danger-zone h3 { margin: 0 0 0.5rem; color: var(--conflict); font-size: 1rem; }
+.confirm-delete ul { padding-left: 1.2rem; }
+.confirm-delete li { margin: 0.4rem 0; }
+.confirm-delete input { max-width: 14rem; text-transform: uppercase; }
+button.danger.solid { background: var(--conflict); color: #fff; }
+button.danger:disabled { opacity: 0.45; cursor: not-allowed; }

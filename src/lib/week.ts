@@ -592,7 +592,7 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 						: 'No good day this week: every lifting day is within three days of a match. Leave it for a quieter week.';
 			out.push({
 				short: `Once a week: ${missing.join(' and ')}.`,
-				text: `Not in this week's sessions. Done about once a week in season, ${missing.length === 2 ? 'they lower' : 'it lowers'} hamstring and groin injuries in footballers. ${where}`,
+				text: `Not in this week's sessions. In trials with footballers, teams that did ${missing.length === 2 ? 'these exercises' : 'this exercise'} about once a week in season had fewer hamstring and groin injuries. That is a finding about the exercise in those teams, not a promise for you, and not something this schedule has been tested for. ${where}`,
 				rule: 'R13'
 			});
 		}

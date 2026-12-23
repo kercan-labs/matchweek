@@ -16,7 +16,7 @@
 	<h1>Lift around your matches, not into them.</h1>
 	<p class="lead">
 		Tell Matchweek when you play. It keeps your Hevy routines where they are and lightens or moves only what clashes with a
-		match, a race or a competition, with the study behind every call.
+		match, a race or a competition, with the evidence, and its limits, behind every call.
 	</p>
 	<p class="lead keep"><strong>Keep Hevy and keep your own routines:</strong> no new app, no new programme, no subscription. Free, and connected through Hevy's own sign-in.</p>
 	<p class="muted">

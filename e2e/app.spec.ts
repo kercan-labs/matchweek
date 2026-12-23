@@ -180,8 +180,29 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 	await expect(page.getByText('lighter', { exact: true })).toHaveCount(0);
 
 	await page.getByText('Account', { exact: true }).click();
+	// Deleting takes a deliberate act: the button opens an explanation, and stays off until DELETE is typed.
 	await page.getByRole('button', { name: 'Disconnect & delete my data' }).click();
-	await page.getByRole('button', { name: 'Yes, delete everything' }).click();
+	await expect(page).toHaveURL(/\/app/);
+	const confirm = page.getByRole('alertdialog');
+	await expect(confirm.getByText('Your Hevy account, your workouts and your routines', { exact: false })).toBeVisible();
+	await expect(confirm.getByText('This cannot be undone.')).toBeVisible();
+	const forGood = confirm.getByRole('button', { name: 'Delete my data for good' });
+	await expect(forGood).toBeDisabled();
+	await confirm.getByLabel('Type DELETE to confirm').fill('delete me');
+	await expect(forGood).toBeDisabled();
+	// Cancel closes it and deletes nothing.
+	await confirm.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+	await expect(page.getByText(/Connected as /)).toBeAttached();
+	// A request without the typed word is refused by the server too.
+	const bare = await page.request.post('/account/delete', { headers: { origin: 'http://localhost:4173' }, form: {}, maxRedirects: 0 });
+	expect(bare.status()).toBe(400);
+	await page.reload();
+	await expect(page.getByText(/Connected as /)).toBeAttached();
+	await page.locator('details.account-panel > summary').click();
+	await page.getByRole('button', { name: 'Disconnect & delete my data' }).click();
+	await page.getByLabel('Type DELETE to confirm').fill('DELETE');
+	await page.getByRole('button', { name: 'Delete my data for good' }).click();
 	await expect(page).toHaveURL(/\/\?deleted=1$/);
 	await page.goto('/app');
 	await expect(page).toHaveURL(/\/$/);
@@ -253,7 +274,8 @@ test('one user never sees or changes another user\'s data', async ({ browser }) 
 
 	await bob.getByText('Account', { exact: true }).click();
 	await bob.getByRole('button', { name: 'Disconnect & delete my data' }).click();
-	await bob.getByRole('button', { name: 'Yes, delete everything' }).click();
+	await bob.getByLabel('Type DELETE to confirm').fill('DELETE');
+	await bob.getByRole('button', { name: 'Delete my data for good' }).click();
 	await alice.reload();
 	await expect(alice.getByText('Connected as carol.')).toBeAttached();
 	await a.close();
