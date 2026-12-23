@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { clock } from '../schedule';
 	import type { Week } from '../week';
+	import Dumbbell from './Dumbbell.svelte';
+	import { badgeOf, SPORT_ICON } from './icons';
 	import RuleDetail from './RuleDetail.svelte';
+	import WeekStrip from './WeekStrip.svelte';
 
 	let { week, onfix }: { week: Omit<Week, 'sends'>; /** Opens the setup at the lifting days. */ onfix?: () => void } = $props();
 
@@ -15,32 +18,38 @@
 </script>
 
 {#each week.outside as line, i (i)}<p class="muted">{line}</p>{/each}
-{#if week.days.some((d) => d.labels.length)}
-	<p class="muted legend">The tags count days to your competition: <strong>MD</strong> is match day, <strong>MD-1</strong> the day before, <strong>MD+1</strong> the day after (race day and comp day work the same way). A day between two competitions carries both.</p>
-{/if}
+<WeekStrip days={week.days} />
+<p class="legend">
+	<span class="badge2 ok">Unchanged</span><span class="badge2 lighter">Lighter</span><span class="badge2 moved">Moved</span><span class="badge2 warn">Too close</span>
+	{#if week.days.some((d) => d.labels.length)}<span><strong>MD</strong> match day · <strong>MD-1</strong> the day before · <strong>MD+1</strong> the day after (race and comp days count the same way)</span>{/if}
+</p>
 <ol class="plan">
 	{#each week.days as day (day.weekday)}
 		{const lift = $derived(day.lift)}
 		{const sport = $derived(day.events)}
-		<li class={['card', !lift && sport.length === 0 && !day.free && 'rest']}>
+		{const badge = $derived(lift ? badgeOf(lift) : undefined)}
+		<li id="day-{day.weekday}" class={['card', !lift && sport.length === 0 && !day.free && 'rest', sport.some((e) => e.match) && 'match']}>
 			<h3>{day.name}{#each day.labels as label (label)}<span class="md">{label}</span>{/each}</h3>
 			{#if !lift && sport.length === 0 && !day.free}
 				<p class="muted">Rest</p>
 			{/if}
 			{#if day.free}
-				<div class="line">
-					<span class="when">{clock(day.free.minute)}{day.free.place ? ` · ${PLACE[day.free.place]}` : ''}</span>
-					<span class="muted">{day.free.reason}</span>
+				<div class="line free">
+					<span class="body">
+						<span class="when">{clock(day.free.minute)}{day.free.place ? ` · ${PLACE[day.free.place]}` : ''}</span>
+						<span class="muted">{day.free.reason}</span>
+					</span>
 					{#if onfix}<button type="button" class="link" onclick={onfix}>Fix this</button>{/if}
 				</div>
 			{/if}
-			{#if lift}
+			{#if lift && badge}
 				<div class="line">
-					<span class="when">{clock(lift.minute)}{lift.place ? ` · ${PLACE[lift.place]}` : ''}</span>
-					<span class="what">{lift.title}</span>
-					<span class={['badge2', lift.stillTooClose ? 'warn' : lift.badge === 'unchanged' ? 'ok' : 'chg']}>
-						{lift.stillTooClose ? 'too close' : lift.badge}
+					<span class="tile" aria-hidden="true"><Dumbbell /></span>
+					<span class="body">
+						<span class="what">{lift.title}</span>
+						<span class="when">{clock(lift.minute)}{lift.place ? ` · ${PLACE[lift.place]}` : ''}</span>
 					</span>
+					<span class={['badge2', badge.tone]}>{badge.text}</span>
 				</div>
 				{#each lift.short as sentence, i (i)}<p class="why-line">{sentence}</p>{/each}
 				{#if lift.stillTooClose && lift.notes[0]}<p class="why-line">Still: {lift.notes[0].headline}.</p>{/if}
@@ -67,9 +76,10 @@
 				{/if}
 			{/if}
 			{#each sport as e (e.id)}
-				<div class="line sport">
-					<span class="when">{clock(e.minute)}</span>
+				<div class={['line', 'sport', e.match && 'match']}>
+					<span class="tile" aria-hidden="true">{SPORT_ICON[e.sport] ?? SPORT_ICON.other}</span>
 					<span class="what">{e.label}</span>
+					<span class="when">{clock(e.minute)}</span>
 				</div>
 			{/each}
 		</li>

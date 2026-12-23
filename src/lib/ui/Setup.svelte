@@ -3,6 +3,7 @@
 	import { DISTANCES, profileOf } from '../engine/sports';
 	import type { Distance, LowerLoad, Needs, Place, Sport, Weekday } from '../engine/types';
 	import { clock, DAY_LONG, parseClock, SPORT_LABEL, SPORTS, type Schedule } from '../schedule';
+	import { SPORT_ICON } from './icons';
 
 	let {
 		schedule,
@@ -79,9 +80,12 @@
 	const NEEDS: Record<Needs, string> = { gym: 'gym equipment', home: 'home equipment', body: 'bodyweight only' };
 	const LOAD: Record<LowerLoad, string> = { none: 'no legs', light: 'light legs', hard: 'hard legs', high: 'high-volume legs' };
 
-	function addEvent() {
+	/** The sport cards are shown first, and again each time another session is added. */
+	let picking = $state(initial.schedule.events.length === 0);
+	function addEvent(sport: Sport) {
+		picking = false;
 		if (events.length >= 14) return;
-		events.push({ id: newId(), sport: 'football', kind: 'match', weekday: 5, startMinute: 20 * 60, levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false });
+		events.push({ id: newId(), sport, kind: 'match', weekday: 5, startMinute: 20 * 60, levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false });
 	}
 
 	const liftDays = $derived(days.filter((d) => d.on).length);
@@ -127,11 +131,19 @@
 {#if step === 1}
 	<section class="setup" aria-labelledby="s1">
 		<h2 id="s1">When do you play, race or compete?</h2>
-		<p class="muted">{events.length ? 'Your matches and practices in a normal week.' : 'Add your matches and practices in a normal week.'}</p>
+		<p class="muted">{events.length ? 'Your matches and practices in a normal week.' : 'Start with your sport. You can add more than one.'}</p>
 		{#each events as event, i (event.id)}
 			{const words = $derived(profileOf(event))}
 			<fieldset class="row-card">
 				<legend class="visually-hidden">Session {i + 1}</legend>
+				<div class="row-head">
+					<span class="tile sport" aria-hidden="true">{SPORT_ICON[event.sport]}</span>
+					<span class="name">
+						<strong>{event.sport === 'other' && event.name?.trim() ? event.name : SPORT_LABEL[event.sport].split(' (')[0]} {event.kind === 'match' ? words.competition : words.training}</strong>
+						<span class="muted small">{event.date ?? `${DAY_LONG[event.weekday]}s`} · {clock(event.startMinute)}</span>
+					</span>
+					<button type="button" class="link remove" onclick={() => events.splice(i, 1)}>Remove</button>
+				</div>
 				<label>Sport
 					<select bind:value={event.sport}>
 						{#each SPORTS as s (s)}<option value={s}>{SPORT_LABEL[s]}</option>{/each}
@@ -242,10 +254,21 @@
 						{/each}
 					</div>
 				{/if}
-				<button type="button" class="link remove" onclick={() => events.splice(i, 1)}>Remove</button>
 			</fieldset>
 		{/each}
-		<p><button type="button" class="secondary" onclick={addEvent}>+ Add a match or practice</button></p>
+		{#if picking}
+			<fieldset class="picker">
+				<legend>Pick a sport</legend>
+				<div class="sport-grid">
+					{#each SPORTS as s (s)}
+						<button type="button" class="sport-card" onclick={() => addEvent(s)}><span class="tile sport" aria-hidden="true">{SPORT_ICON[s]}</span>{SPORT_LABEL[s]}</button>
+					{/each}
+				</div>
+				{#if events.length}<button type="button" class="link" onclick={() => (picking = false)}>Cancel</button>{/if}
+			</fieldset>
+		{:else if events.length < 14}
+			<p><button type="button" class="secondary" onclick={() => (picking = true)}>+ Add a match or practice</button></p>
+		{/if}
 		<div class="actions">
 			<button type="button" class="primary" onclick={() => go(2)}>Next: lifting days</button>
 			{#if oncancel}<button type="button" class="link" onclick={oncancel}>Cancel</button>{/if}

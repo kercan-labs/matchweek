@@ -15,8 +15,14 @@ async function connectAs(page: Page, name: string) {
 
 /** Step 1 of the setup: one more session, then set each field. */
 async function addEvent(page: Page, sport: string, day: string, time: string, minutes?: number) {
-	await page.getByRole('button', { name: '+ Add a match or practice' }).click();
+	// The sport cards are open on an empty week; otherwise "+ Add" opens them.
+	const add = page.getByRole('button', { name: '+ Add a match or practice' });
+	const picker = page.getByRole('group', { name: 'Pick a sport' });
+	await expect(add.or(picker)).toBeVisible();
+	if (!(await picker.isVisible())) await add.click();
+	await picker.getByRole('button', { name: sport, exact: true }).click();
 	const row = page.locator('fieldset.row-card').last();
+	await expect(row.getByLabel('Sport')).toHaveValue(/.+/);
 	await row.getByLabel('Sport').selectOption({ label: sport });
 	await row.getByLabel('Day').selectOption({ label: day });
 	await row.getByLabel('Starts').fill(time);
@@ -177,7 +183,7 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 	await page.getByLabel('Leg load for Legs').selectOption('none');
 	await page.getByRole('button', { name: 'Next: your week' }).click();
 	await page.getByRole('button', { name: 'Generate my week' }).click();
-	await expect(page.getByText('lighter', { exact: true })).toHaveCount(0);
+	await expect(page.locator('ol.plan').getByText('lighter', { exact: true })).toHaveCount(0);
 
 	await page.getByText('Account', { exact: true }).click();
 	// Deleting takes a deliberate act: the button opens an explanation, and stays off until DELETE is typed.

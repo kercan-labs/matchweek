@@ -70,7 +70,7 @@ export interface LiftCard {
 export interface DayView {
 	weekday: Weekday;
 	name: string;
-	events: { id: string; minute: number; label: string; match: boolean; dayWord: string }[];
+	events: { id: string; sport: string; minute: number; label: string; match: boolean; dayWord: string }[];
 	/** Where the day sits next to the competitions around it: "MD+1", "MD-1". Both when it is both. */
 	labels: string[];
 	lift?: LiftCard;
@@ -489,6 +489,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 				.sort((a, b) => a.startMinute - b.startMinute)
 				.map((e) => ({
 					id: e.id,
+					sport: e.sport,
 					minute: e.startMinute,
 					label: e.date ? `${eventLabel(e, e.kind)} · ${shortDate(e.date)}` : eventLabel(e, e.kind),
 					dayWord: profileOf(e).dayWord,

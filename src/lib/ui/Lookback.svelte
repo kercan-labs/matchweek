@@ -62,7 +62,7 @@
 									</span>
 								</td>
 							{/each}
-							<td>{#if row.insideWindow}<span class="tag caution">! yes</span>{:else}<span class="muted">no</span>{/if}</td>
+							<td>{#if row.insideWindow}<span class="badge2 warn">yes</span>{:else}<span class="muted">no</span>{/if}</td>
 						</tr>
 					{/each}
 				</tbody>

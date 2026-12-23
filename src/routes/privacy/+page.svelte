@@ -29,6 +29,7 @@
 		<li><strong>A temporary copy of the Hevy data listed above</strong>, encrypted, for at most 24 hours, so the app does not re-download it on every visit.</li>
 		<li><strong>The ids of the folder and routines Matchweek created in your Hevy</strong>, so that only those are ever updated, and whether Hevy has told us your account is at its routine limit.</li>
 		<li><strong>A sign-in session</strong>, stored only as a keyed hash.</li>
+		<li><strong>Your choice of light or dark</strong>, if you press the theme button: kept in this browser only (local storage), never sent to the server.</li>
 		<li><strong>A connection in progress</strong>, for at most ten minutes: a one-time code that ties Hevy's answer to your attempt, and the network address the answer arrived from, so that only a browser at that address can pick the connection up.</li>
 		<li><strong>A team link, only if you create one</strong>: the matches and practices you chose to share (sport, day, time, length) and an optional team name. Anyone who has the link can read that list. It does not contain your name, your Hevy username, your routines or your lifting days. Switch it off on the "Your week" page; it is also removed when your data is deleted.</li>
 	</ul>

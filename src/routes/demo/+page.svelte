@@ -26,11 +26,7 @@
 <svelte:head><title>Demo week · Matchweek</title></svelte:head>
 
 <h1>Demo week</h1>
-<p class="banner">
-	A made-up athlete: gym on Tuesday, Wednesday and Thursday, home on Friday and Saturday.
-	{#if current}{current.about}{:else}Your own sport week.{/if}
-	Nothing here is saved.
-</p>
+<p class="muted range">A made-up athlete. {#if current}{current.about}{:else}Your own sport week.{/if} Nothing here is saved.</p>
 
 {#if editing}
 	<Setup
@@ -51,12 +47,14 @@
 			<button type="button" class="secondary" aria-pressed={athlete === a.id} onclick={() => choose(a.id)}>{a.label}</button>
 		{/each}
 	</div>
-	<div class="toolbar"><button type="button" class="secondary" onclick={() => (editing = true)}>Edit this week</button></div>
-
 	<p class="lead2">
 		{#if week.changes === 0}This week fits as it is. Nothing to change.{:else}{week.changes} change{week.changes === 1 ? '' : 's'} this week. The rest stays as planned.{/if}
 	</p>
 	<PlanView {week} />
+	<div class="toolbar">
+		<button type="button" class="secondary" onclick={() => (editing = true)}>Edit this week</button>
+		<a class="button primary" href="/auth/login" data-sveltekit-reload rel="nofollow">Connect Hevy to plan your own week</a>
+	</div>
 	<p>
 		<button type="button" class="link" onclick={() => (schedule = { ...schedule, lightUntil: week.load.lighterOn ? 0 : week.until })}>
 			{week.load.lighterOn ? 'Back to the normal week' : 'Make this a lighter week (deload)'}
@@ -64,7 +62,3 @@
 	</p>
 	<LoadHistory load={week.load} />
 {/if}
-
-<div class="actions">
-	<a class="button primary" href="/auth/login" data-sveltekit-reload>Connect Hevy to plan your own week</a>
-</div>

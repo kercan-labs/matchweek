@@ -102,12 +102,16 @@
 		<p class="muted">Loading…</p>
 	{/if}
 {:else}
-	<h1>{week.next ? 'Next week' : 'Your week'}</h1>
-	{#if week.range}
-		<p class="muted range">
-			{week.range}{#if week.next && !asked} · this week's lifting is done, so this is the week ahead{/if}
-		</p>
-	{/if}
+	<div class="page-head">
+		<div>
+			<h1>{week.next ? 'Next week' : 'Your week'}</h1>
+			{#if week.range}
+				<p class="muted range">
+					{week.range}{#if week.next && !asked} · this week's lifting is done, so this is the week ahead{/if}
+				</p>
+			{/if}
+		</div>
+	</div>
 	<div class="toolbar">
 		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>Edit my week</button>
 		<form method="POST" action="/app/refresh">
