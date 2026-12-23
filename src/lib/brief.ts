@@ -21,7 +21,7 @@ const HOW_SURE: Record<Sport, string> = {
 	football: 'Studied in elite and semi-pro men; for recreational players the hours are an extrapolation.',
 	fiveaside: 'The one recreational study measured intensity, not recovery: the 48 h is carried over from 11-a-side.',
 	basketball: 'Studied in elite and competitive men, and one study in women.',
-	volleyball: 'Studied in elite youth and adult players; recreational players jump far less.',
+	volleyball: 'The 24 h is judgement: only blood-marker data in elite men exists, no study of jump or strength recovery.',
 	handball: 'No study measures one to three days after a single match: the 48 h is judgement.',
 	tennis: 'Studied in professional, collegiate and junior players, in matches of 1.5 to 3 h.',
 	padel: 'The hours are estimates: nothing has been measured after players leave the court.',

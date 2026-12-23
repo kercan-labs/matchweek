@@ -418,7 +418,10 @@ ul.fixtures li { margin: 0; padding: var(--s3) var(--s4); border-radius: 14px; b
 .brand .brand-name { color: var(--text); }
 .brand .brand-name span { color: var(--accent); }
 @media (max-width: 30rem) {
-	.site-header nav a { padding: 0 0.35rem; font-size: 0.8rem; }
+	.site-header nav a { padding: 0 0.3rem; font-size: 0.78rem; }
+	.site-header { gap: var(--s1); }
+	button.theme { width: 40px; }
+	.site-header nav { gap: 0; min-width: 0; }
 	.brand .brand-name { display: none; }
 }
 
@@ -429,3 +432,4 @@ ul.fixtures li { margin: 0; padding: var(--s3) var(--s4); border-radius: 14px; b
 	.s-md { font-size: 0.68rem; letter-spacing: 0.04em; }
 	.s-marks { gap: 0.25rem; }
 }
+html, body { overflow-x: clip; }

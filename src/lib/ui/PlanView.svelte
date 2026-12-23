@@ -5,6 +5,7 @@
 	import { briefFor, gradeOf } from '../brief';
 	import type { Sport } from '../engine/types';
 	import { ruleFor } from '../evidence/bySport';
+	import { profileOf } from '../engine/sports';
 	import { DAY_LONG } from '../schedule';
 	import Glyph from './Glyph.svelte';
 	import { badgeOf, plainDay } from './icons';
@@ -17,6 +18,7 @@
 	/** The colours in use this week; the key under the strip names only those. */
 	const tones = $derived([...new Set(week.days.flatMap((d) => (d.lift ? [badgeOf(d.lift).tone] : [])))]);
 	const TONE = { ok: 'unchanged', lighter: 'lighter', moved: 'moved', warn: 'too close' } as const;
+	const briefWord = (sport: Sport) => profileOf({ sport }).competition;
 	const briefs = $derived(week.sports.slice(0, 3).map((s) => briefFor(s as Sport)));
 	/** How strong the evidence behind a card's change is, in a word or two. */
 	const grade = (rule: Parameters<typeof ruleFor>[0] | undefined) => (rule && rule !== 'P1' ? gradeOf(ruleFor(rule, week.sports)?.strength ?? '') : '');
@@ -38,7 +40,7 @@
 	<section class="brief" aria-label="What Matchweek applies for your sport">
 		{#each briefs as b (b.sport)}
 			<div class="brief-sport">
-				<h3><span class="tile sport" aria-hidden="true"><Glyph name={b.sport} /></span>For {b.name.toLowerCase()} <span class="grade">{b.grade} evidence</span></h3>
+				<h3><span class="tile sport" aria-hidden="true"><Glyph name={b.sport} /></span>For {b.name.toLowerCase()} <span class="grade">after-{b.sport === 'other' ? 'competition' : briefWord(b.sport)} hours: {b.grade.toLowerCase()} evidence</span></h3>
 				<ul>
 					<li>{b.after}</li>
 					<li>{b.before}</li>

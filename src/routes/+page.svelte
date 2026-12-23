@@ -58,7 +58,7 @@
 	<ol class="steps3">
 		<li><h3>Say when you play</h3><p>Matches, races and practices, with start times.</p></li>
 		<li><h3>Say when you lift</h3><p>Gym days and home days.</p></li>
-		<li><h3>Get your week</h3><p>One card per day, one sentence per change. One tap sends it to Hevy.</p></li>
+		<li><h3>Get your week</h3><p>One card per day, one sentence per change. One confirmation copies it to Hevy.</p></li>
 	</ol>
 </section>
 
