@@ -2,10 +2,12 @@ import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { getStore, limits } from '#lib/server/context.ts';
 import { SESSION_COOKIE } from '#lib/server/cookies.ts';
 import { env, isSecureOrigin } from '#lib/server/env.ts';
-import { clientKey } from '#lib/server/ratelimit.ts';
+import { clientKey, viaTunnel } from '#lib/server/ratelimit.ts';
 import { isLocale, LOCALE_COOKIE, pickLocale, say, setLocale, t } from '#lib/i18n/index.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Everything that needs a sign-in. On the second address these lead to the address registered with Hevy. */
+const PERSONAL = ['/auth/', '/app', '/connect/', '/team/', '/account/'];
 
 const text = (status: number, body: string) =>
 	new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
@@ -32,6 +34,16 @@ export const handle: Handle = async ({ event, resolve }) => {
 		return text(403, 'Cross-site request refused.');
 	}
 
+	// The second address shows the public pages. Nobody is signed in there: signing in and all
+	// that follows happen at the address registered with Hevy, so those paths lead to it.
+	const second = viaTunnel(event);
+	if (second) {
+		if (!safe) return text(403, 'Cross-site request refused.');
+		if (PERSONAL.some((p) => url.pathname.startsWith(p))) {
+			return new Response(null, { status: 307, headers: { location: `${env().APP_ORIGIN}${url.pathname}${url.search}`, 'cache-control': 'no-store', 'cdn-cache-control': 'no-store' } });
+		}
+	}
+
 	// The waiting tab asks every few seconds whether its connection is finished: that counts as reading.
 	const bucket = url.pathname === '/connect/status' ? limits.read : url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
 	if (!bucket.take(clientKey(event))) {
@@ -52,7 +64,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.locale = isLocale(kept) ? kept : pickLocale(request.headers.get('accept-language'));
 	setLocale(event.locals.locale);
 
-	const sessionId = event.cookies.get(SESSION_COOKIE());
+	const sessionId = second ? undefined : event.cookies.get(SESSION_COOKIE());
 	if (sessionId) {
 		const user = getStore().userForSession(sessionId);
 		if (user) {
@@ -81,7 +93,12 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const teamLink = url.pathname.startsWith('/team/');
 	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app') || url.pathname.startsWith('/connect/') || teamLink) {
 		h.set('Cache-Control', 'no-store');
+	} else if (!h.has('Cache-Control')) {
+		// Pages are made per visitor (language, sign-in): a browser may keep one, checking each time.
+		h.set('Cache-Control', 'private, no-cache');
 	}
+	// Nothing this server renders is for a shared cache in front of it.
+	h.set('CDN-Cache-Control', 'no-store');
 	// A team link is for the people it was sent to, not for search engines.
 	if (teamLink) h.set('X-Robots-Tag', 'noindex, nofollow');
 	return response;

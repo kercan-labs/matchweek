@@ -10,8 +10,9 @@ services:
     restart: unless-stopped
     env_file: ./.env
     environment:
-      ADDRESS_HEADER: x-forwarded-for
-      XFF_DEPTH: "1"
+      # The host's reverse proxy (Tailscale Funnel) appends the visitor's address to X-Forwarded-For.
+      # The app reads the last entry itself, and only for connections that are not from the tunnel.
+      FORWARDED_BY_PROXY: "1"
     # Public resolvers, so the container does not depend on the host's tailnet DNS.
     dns:
       - 1.1.1.1

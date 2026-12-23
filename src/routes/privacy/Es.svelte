@@ -44,7 +44,13 @@
 	</ul>
 
 	<h2>Quién recibe tus datos</h2>
-	<p>Solo el proveedor de alojamiento del único servidor en el que funciona esta aplicación, como encargado del tratamiento. No hay más destinatarios.</p>
+	<p>Solo las empresas que alojan el servidor y llevan el tráfico hasta él, como encargadas del tratamiento:</p>
+	<ul>
+		<li>El proveedor de alojamiento del único servidor en el que funciona esta aplicación.</li>
+		<li><strong>Cloudflare</strong>, cuando usas el sitio en mymatchweek.com. Tus peticiones pasan por la red de Cloudflare, que protege el servidor y es donde termina la conexión cifrada de tu navegador. Por eso Cloudflare trata tu dirección IP y, técnicamente, puede ver las páginas que cargas. Está configurado para no guardarlas en caché, y no se añaden ni la analítica ni los scripts de Cloudflare.</li>
+		<li><strong>Tailscale</strong>, cuando usas la dirección que termina en ts.net. Tailscale retransmite la conexión cifrada hasta el servidor y trata tu dirección IP; no puede leer las páginas.</li>
+	</ul>
+	<p>Tus tokens de Hevy nunca salen del servidor ni se envían a tu navegador, así que ni Cloudflare ni Tailscale los reciben. No hay más destinatarios.</p>
 
 	<h2>Cuánto tiempo se conservan</h2>
 	<ul>

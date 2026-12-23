@@ -25,6 +25,12 @@
 	 * elsewhere, and signs in by itself when it was.
 	 */
 	const KEY = 'mw_connecting';
+	/** This page at the address the site is known by. */
+	const here = $derived(`${data.site}${page.url.pathname === '/' ? '' : page.url.pathname}`);
+	/** Fixed values of a link preview: codes and a name, not text to translate. */
+	const OG = { type: 'website', name: 'Matchweek', width: '1200', height: '630', card: 'summary_large_image' };
+	/** Pages that belong to one person: never described to link previews or search engines. */
+	const PRIVATE = ['/app', '/team/', '/auth/', '/connect/', '/account/'];
 	const WAIT_MS = 10 * 60 * 1000;
 	let waiting = $state<'no' | 'pending' | 'elsewhere'>('no');
 
@@ -82,7 +88,8 @@
 		};
 		const onClick = (e: MouseEvent) => {
 			const link = e.target instanceof Element ? e.target.closest('a[href^="/auth/login"]') : null;
-			if (!link) return;
+			// On the second address the sign-in continues at the other one: there is nothing here to wait for.
+			if (!link || data.second) return;
 			sessionStorage.setItem(KEY, String(Date.now()));
 			// If the tab is still here in a moment, Hevy opened somewhere else.
 			wake(2000);
@@ -104,6 +111,20 @@
 <svelte:head>
 	<link rel="icon" href={favicon} />
 	<meta name="description" content={t`Plan your gym week around your matches, races and tournaments. For athletes who lift: football, basketball, padel, running and more. An independent companion for Hevy.`} />
+	<!-- What a shared link shows. Personal pages carry none of it. -->
+	{#if !PRIVATE.some((p) => page.url.pathname.startsWith(p))}
+		<link rel="canonical" href={here} />
+		<meta property="og:type" content={OG.type} />
+		<meta property="og:site_name" content={OG.name} />
+		<meta property="og:url" content={here} />
+		<meta property="og:title" content={t`Matchweek: for athletes who lift`} />
+		<meta property="og:description" content={t`Plan your gym week around your matches, races and tournaments. For athletes who lift: football, basketball, padel, running and more. An independent companion for Hevy.`} />
+		<meta property="og:image" content={`${data.site}/og.png`} />
+		<meta property="og:image:width" content={OG.width} />
+		<meta property="og:image:height" content={OG.height} />
+		<meta property="og:image:alt" content={t`Matchweek: lift around your matches, not into them.`} />
+		<meta name="twitter:card" content={OG.card} />
+	{/if}
 </svelte:head>
 
 <div class="topbar">

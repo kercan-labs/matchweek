@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { getSender, getStore, getSync } from '#lib/server/context.ts';
 import { clearSessionCookie, clearTeamCookie, TEAM_COOKIE } from '#lib/server/cookies.ts';
-import { env } from '#lib/server/env.ts';
+import { primaryOrigin } from '#lib/server/env.ts';
 import { fixtureLine, fixturesOf, readFixtures, storeFixtures, TEAM_TOKEN } from '#lib/team.ts';
 import { HevyRefused, HevyUnavailable, ReconnectRequired, WriteOutsideFolder } from '#lib/server/hevy/client.ts';
 import { PreviewStale, SendInProgress, type WeekView } from '#lib/server/send.ts';
@@ -68,7 +68,7 @@ function teamLink(userId: number, locale: Locale) {
 	try {
 		const fixtures = readFixtures(link.body);
 		setLocale(locale);
-		return { url: `${env().APP_ORIGIN}/team/${link.token}`, name: fixtures.name, lines: fixtures.events.map(fixtureLine) };
+		return { url: `${primaryOrigin()}/team/${link.token}`, name: fixtures.name, lines: fixtures.events.map(fixtureLine) };
 	} catch {
 		return null;
 	}

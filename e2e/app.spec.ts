@@ -691,6 +691,27 @@ test('workouts done this week are marked by routine, whatever the day, and a ref
 	await expect(dayCard(page, 'Tuesday').getByText(/Done/)).toHaveCount(0);
 });
 
+test('a shared link gets a picture and one address; pages are not for shared caches; personal pages say nothing', async ({ page, request }) => {
+	const home = await request.get('/');
+	expect(home.headers()['cache-control']).toBe('private, no-cache');
+	expect(home.headers()['cdn-cache-control']).toBe('no-store');
+	const personal = await request.get('/app', { maxRedirects: 0 });
+	expect(personal.headers()['cache-control']).toBe('no-store');
+	expect(personal.headers()['cdn-cache-control']).toBe('no-store');
+
+	await page.goto('/demo');
+	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'http://localhost:4173/demo');
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'http://localhost:4173/og.png');
+	await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Matchweek: for athletes who lift');
+	const picture = await request.get('/og.png');
+	expect(picture.status()).toBe(200);
+	expect(picture.headers()['content-type']).toBe('image/png');
+
+	await connectAs(page, 'olga');
+	await expect(page.locator('meta[property="og:image"]')).toHaveCount(0);
+	await expect(page.locator('link[rel="canonical"]')).toHaveCount(0);
+});
+
 test('the sport tiles on the first page open that sport\'s sample week', async ({ page }) => {
 	await page.goto('/');
 	await page.getByRole('link', { name: /Basketball/ }).click();

@@ -1,11 +1,46 @@
-/** Who is asking, for rate limits and for matching the two ends of a connection. One IPv6 customer holds a whole /64, so that is the unit. */
-export function clientKey(event: { getClientAddress(): string }): string {
+import { isIP } from 'node:net';
+import { env } from './env';
+
+type Arriving = { getClientAddress(): string; request: { headers: Headers } };
+
+/** The other end of the connection itself: a proxy on this host, the tunnel's connector, or a test. */
+function peerOf(event: Arriving): string {
 	try {
-		const address = event.getClientAddress();
-		return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
+		return event.getClientAddress().replace(/^::ffff:/, '');
 	} catch {
-		return 'unknown';
+		return '';
 	}
+}
+
+/** Whether the request came in through the tunnel. Decided by where the connection comes from, never by a header. */
+export function viaTunnel(event: Arriving): boolean {
+	const peer = env().TUNNEL_PEER;
+	return Boolean(peer) && peerOf(event) === peer;
+}
+
+/**
+ * The visitor's address. Each way in has one header that its own proxy writes, and only that
+ * one is read: Cloudflare's on the tunnel, the last X-Forwarded-For entry behind the host's
+ * proxy. A header for the other way in is whatever the visitor typed, and is ignored.
+ */
+export function visitorAddress(event: Arriving): string {
+	const headers = event.request.headers;
+	if (viaTunnel(event)) {
+		const stated = headers.get('cf-connecting-ip')?.trim() ?? '';
+		return isIP(stated) ? stated : '';
+	}
+	if (env().FORWARDED_BY_PROXY === '1') {
+		const last = headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() ?? '';
+		if (isIP(last)) return last;
+	}
+	return peerOf(event);
+}
+
+/** Who is asking, for rate limits and for matching the two ends of a connection. One IPv6 customer holds a whole /64, so that is the unit. */
+export function clientKey(event: Arriving): string {
+	const address = visitorAddress(event);
+	if (!address) return 'unknown';
+	return address.includes(':') && !address.includes('.') ? address.split(':').slice(0, 4).join(':') : address;
 }
 
 /** Fixed-window in-memory rate limiter. One process serves the app, so no shared store is needed. */
