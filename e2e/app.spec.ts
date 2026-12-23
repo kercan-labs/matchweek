@@ -50,7 +50,15 @@ test('demo shows a plan with one card per day and the reasons folded away', asyn
 	await page.goto('/demo');
 	await expect(page.getByRole('heading', { name: 'Demo week' })).toBeVisible();
 	await expect(page.locator('ol.plan > li')).toHaveCount(7);
+	// The first athlete is a Sunday-league footballer: the Friday leg day swaps with Wednesday, nothing is cut.
 	const wednesday = dayCard(page, 'Wednesday');
+	await expect(wednesday.getByText('moved', { exact: true })).toBeVisible();
+	await expect(wednesday.getByText('Moved from Friday: your football match is 2 days away.')).toBeVisible();
+	// What a send would put into Hevy is shown without connecting.
+	const folder = page.getByRole('region', { name: 'What lands in Hevy' });
+	await expect(folder.getByText('Wed · Legs (moved)')).toBeVisible();
+	await expect(folder.getByText('Fri · MD-2 · Pull (moved)')).toBeVisible();
+	await page.getByRole('button', { name: 'Two match nights' }).click();
 	await expect(wednesday.getByText('lighter', { exact: true })).toBeVisible();
 	await expect(wednesday.getByText("Lighter: it's the day before your volleyball match.")).toBeVisible();
 	// Set details and the evidence stay closed until asked for.

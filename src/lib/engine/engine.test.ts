@@ -149,6 +149,14 @@ describe('single session', () => {
 		);
 	});
 
+	it('gives a short leg session with a set to failure the 72 h window too, as R1 is written', () => {
+		const match: SportEvent[] = [{ id: 'm', sport: 'football', kind: 'match', weekday: 5, startMinute: at(18) }];
+		const wed: LiftSlot = { id: 'w', weekday: 2, startMinute: at(18) };
+		const short = { ...legProfile, legSets: 4, legFailureSets: 1, lowerLoad: 'hard' as const };
+		expect(evaluateSession(wed, short, match)).toContainEqual(expect.objectContaining({ rule: 'R1', windowHours: 72 }));
+		expect(evaluateSession(wed, { ...short, legFailureSets: 0, lowerLoad: 'light' as const }, match).filter((f) => f.rule === 'R1')).toEqual([]);
+	});
+
 	it('keeps the third day for sports that load the legs or the jump heavily: padel, cycling and grappling get two', () => {
 		const wed: LiftSlot = { id: 'w', weekday: 2, startMinute: at(18) }; // ends 71 h before
 		const thu: LiftSlot = { id: 't', weekday: 3, startMinute: at(18) }; // ends 47 h before

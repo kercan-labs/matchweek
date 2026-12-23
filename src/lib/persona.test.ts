@@ -68,19 +68,22 @@ describe('equipment and place', () => {
 	});
 });
 
-describe('the persona week: as few changes as possible', () => {
+describe('the persona week: move before cutting', () => {
 	const week = build();
 
-	it('keeps every routine on its own day', () => {
+	it('moves the one session that has a clear day to go to, and keeps the rest on their own days', () => {
 		expect(lifts(week)).toEqual({
 			Mon: 'Home Core + Arms',
 			Tue: 'Upper A',
 			Wed: 'Lower',
 			Thu: 'Upper B',
-			Fri: 'Home Full Body',
-			Sat: 'Home Upper + Core'
+			Sat: 'Home Upper + Core',
+			Sun: 'Home Full Body'
 		});
-		expect(week.days.every((d) => !d.lift?.moved)).toBe(true);
+		// Friday morning is 7 h after the volleyball match; Sunday is free and at home, so nothing is cut from it.
+		expect(card(week, 'Home Full Body').moved!.text).toBe('Moved from Friday: your volleyball match ended 7 h earlier.');
+		expect(card(week, 'Home Full Body').trimmed).toBeUndefined();
+		expect(week.days.filter((d) => d.lift?.moved)).toHaveLength(1);
 		expect(week.problems).toEqual([]);
 	});
 
@@ -104,7 +107,8 @@ describe('the persona week: as few changes as possible', () => {
 		for (const day of week.days) {
 			if (!day.lift || day.lift.badge === 'unchanged') continue;
 			const routine = routines.find((r) => r.id === day.lift!.routineId)!;
-			const slot = schedule.slots.find((s) => s.weekday === day.weekday)!;
+			// A changed session is one a rule objected to on its own day.
+			const slot = schedule.slots.find((s) => s.weekday === routines.indexOf(routine))!;
 			const findings = evaluateSession(slot, profileRoutine(toRoutineInput(routine, f.MUSCLES)), events);
 			expect(findings.some((x) => x.severity !== 'note'), day.lift.title).toBe(true);
 		}
@@ -152,10 +156,10 @@ describe('a session is only ever moved to a day no rule objects to', () => {
 		expect(week.days.find((d) => d.lift?.title === 'Lower')!.name).toBe('Saturday');
 		expect(card(week, 'Lower').badge).toBe('moved');
 		const moved = week.days.filter((d) => d.lift?.moved).map((d) => d.lift!.title);
-		expect(moved.sort()).toEqual(['Home Upper + Core', 'Lower']);
-		// The shoulder session stays on the volleyball morning, brought just under the high-volume line (R25).
-		expect(week.days.find((d) => d.lift?.title === 'Upper B')!.name).toBe('Thursday');
-		expect(card(week, 'Upper B').trimmed!.rule).toBe('R25');
+		expect(moved.sort()).toEqual(['Home Full Body', 'Home Upper + Core', 'Lower', 'Upper B']);
+		// With every day a gym day, nothing has to be cut: the shoulder session leaves the volleyball morning too.
+		expect(week.days.find((d) => d.lift?.title === 'Upper B')!.name).toBe('Wednesday');
+		expect(week.days.every((d) => !d.lift?.trimmed)).toBe(true);
 		expect(card(week, 'Home Upper + Core').moved!.text).toContain('to make room for Lower');
 	});
 });
@@ -237,7 +241,11 @@ describe('prevention work the sport asks for (R13, R15): suggested, never added'
 		const week = build({ ...schedule, events: [{ id: 'm', sport: 'football', kind: 'match', weekday: 6, startMinute: 15 * 60 }] });
 		const tip = week.prevention.find((p) => p.rule === 'R13')!;
 		expect(tip.short).toBe('Once a week: Nordic hamstring curl and Copenhagen plank.');
-		expect(tip.text).toContain('Best day: Monday, 6 days before your next match.');
+		// Monday morning is 14 h after Sunday's match: the first day after a match is not offered.
+		expect(tip.text).toContain('Best day: Tuesday, 5 days before your next match.');
+		// A day the plan already cut down for a match is not offered either.
+		const cut = build({ ...schedule, slots: schedule.slots.filter((s) => [2, 4].includes(s.weekday)), events: [{ id: 'm', sport: 'football', kind: 'match', weekday: 6, startMinute: 15 * 60 }] });
+		expect(cut.prevention.find((p) => p.rule === 'R13')!.text).not.toContain('Best day: Friday');
 		// With matches on Tuesday and Thursday no lifting day is three days clear: it never names a match day.
 		const tight = build({ ...schedule, slots: schedule.slots.filter((s) => [1, 2, 3].includes(s.weekday)), events: [{ id: 'a', sport: 'fiveaside', kind: 'match', weekday: 1, startMinute: 21 * 60 }, { id: 'b', sport: 'football', kind: 'match', weekday: 3, startMinute: 21 * 60 }] });
 		expect(tight.prevention.find((p) => p.rule === 'R13')!.text).toContain('No good day this week');

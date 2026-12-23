@@ -1,6 +1,7 @@
 <script lang="ts">
-	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS } from '#lib/demo.ts';
+	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, demoRoutines, demoSessions } from '#lib/demo.ts';
 	import type { Schedule } from '#lib/schedule.ts';
+	import FolderPreview from '#lib/ui/FolderPreview.svelte';
 	import LoadHistory from '#lib/ui/LoadHistory.svelte';
 	import PlanView from '#lib/ui/PlanView.svelte';
 	import Setup from '#lib/ui/Setup.svelte';
@@ -11,7 +12,7 @@
 	let editing = $state(false);
 	const current = $derived(DEMO_ATHLETES.find((a) => a.id === athlete));
 	const week = $derived(
-		buildWeek({ routines: DEMO_ROUTINES, muscles: DEMO_MUSCLES, schedule, sessions: DEMO_SESSIONS, now: DEMO_NOW })
+		buildWeek({ routines: demoRoutines(athlete), muscles: DEMO_MUSCLES, schedule, sessions: demoSessions(athlete), now: DEMO_NOW })
 	);
 
 	function choose(id: string) {
@@ -51,6 +52,9 @@
 		{#if week.changes === 0}This week fits as it is. Nothing to change.{:else}{week.changes} change{week.changes === 1 ? '' : 's'} this week. The rest stays as planned.{/if}
 	</p>
 	<PlanView {week} />
+	<h2>What lands in Hevy</h2>
+	<p class="muted">Connected, one confirmation would put these copies in your Hevy account. Nothing is sent from the demo.</p>
+	<FolderPreview sends={week.sends} />
 	<div class="toolbar">
 		<button type="button" class="secondary" onclick={() => (editing = true)}>Edit this week</button>
 		<a class="button primary" href="/auth/login" data-sveltekit-reload rel="nofollow">Connect Hevy to plan your own week</a>

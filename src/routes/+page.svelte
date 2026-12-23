@@ -1,28 +1,31 @@
 <script lang="ts">
-	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS } from '#lib/demo.ts';
+	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, demoRoutines, demoSessions } from '#lib/demo.ts';
 	import { clock, SPORT_LABEL, SPORTS } from '#lib/schedule.ts';
 	import Glyph from '#lib/ui/Glyph.svelte';
 	import { badgeOf } from '#lib/ui/icons.ts';
+	import FolderPreview from '#lib/ui/FolderPreview.svelte';
 	import WeekStrip from '#lib/ui/WeekStrip.svelte';
 	import { buildWeek } from '#lib/week.ts';
 	import type { PageProps } from './$types';
 	let { data }: PageProps = $props();
 
 	// The picture on this page is the product itself: the real planner run on the first demo athlete.
-	const sample = buildWeek({ routines: DEMO_ROUTINES, muscles: DEMO_MUSCLES, schedule: DEMO_ATHLETES[0].schedule, sessions: DEMO_SESSIONS, now: DEMO_NOW });
+	const sample = buildWeek({ routines: demoRoutines(DEMO_ATHLETES[0].id), muscles: DEMO_MUSCLES, schedule: DEMO_ATHLETES[0].schedule, sessions: demoSessions(DEMO_ATHLETES[0].id), now: DEMO_NOW });
 	const shown = sample.days.filter((d) => d.lift || d.events.length);
-	const sports = SPORTS.filter((s) => s !== 'other');
+	const SHOWCASE = ['football', 'basketball', 'padel'] as const;
+	const also = SPORTS.filter((s) => s !== 'other' && !(SHOWCASE as readonly string[]).includes(s));
 </script>
 
-<svelte:head><title>Matchweek: plan your lifting week around the days you compete</title></svelte:head>
+<svelte:head><title>Matchweek: for footballers who lift</title></svelte:head>
 
 {#if data.deleted}<p class="banner" role="status">Your data has been deleted and you are disconnected here. To remove the connection on Hevy's side too, open Hevy → Settings → Apps and AI plugins.</p>{/if}
 {#if data.message}<p class="banner warn" role="status">{data.message}</p>{/if}
 
 <section class="hero">
 	<div>
+		<p class="eyebrow">Built for footballers who lift</p>
 		<h1>Lift around your matches, <em>not into them.</em></h1>
-		<p class="lead">Keeps your own Hevy routines. Lightens or moves only the sessions that clash with a match, and shows why.</p>
+		<p class="lead">Two practices and a Sunday match? Matchweek keeps your own Hevy routines and moves or lightens only the gym sessions that clash with them, and shows why.</p>
 		<div class="actions">
 			{#if data.connected}
 				<a class="button primary big" href="/app">Open your week</a>
@@ -62,11 +65,23 @@
 	</ol>
 </section>
 
+<section class="band" aria-labelledby="lands">
+	<h2 id="lands">What lands in Hevy</h2>
+	<div class="lands">
+		<p>The sample week above, as it would arrive: copies of your routines in one folder, named for the day and how far it is from the match. <strong>MD-2</strong> is two days before match day, <strong>MD+1</strong> the day after.</p>
+		<FolderPreview sends={sample.sends} compact />
+	</div>
+</section>
+
 <section class="band" aria-labelledby="who">
-	<h2 id="who">For people who lift and play</h2>
+	<h2 id="who">Built for football. At home on court too.</h2>
+	<ul class="showcase">
+		{#each SHOWCASE as s (s)}<li><Glyph name={s} />{SPORT_LABEL[s].split(' (')[0]}</li>{/each}
+	</ul>
+	<p class="muted">Also supports</p>
 	<ul class="sports">
-		{#each sports as s (s)}<li><Glyph name={s} />{SPORT_LABEL[s].split(' (')[0]}</li>{/each}
-		<li><Glyph name="other" />or your own sport</li>
+		{#each also as s (s)}<li><Glyph name={s} />{SPORT_LABEL[s].split(' (')[0]}</li>{/each}
+		<li><Glyph name="other" />any other sport: you describe it</li>
 	</ul>
 </section>
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS } from './demo';
+import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS, demoRoutines, demoSessions } from './demo';
 import type { Schedule } from './schedule';
 import { buildWeek, type Week } from './week';
 
@@ -8,11 +8,11 @@ import { buildWeek, type Week } from './week';
  * found wrong. Synthetic data.
  */
 const build = (schedule: Schedule) => buildWeek({ routines: DEMO_ROUTINES, muscles: DEMO_MUSCLES, schedule, sessions: DEMO_SESSIONS, now: DEMO_NOW });
-const base = DEMO_ATHLETES[0].schedule;
+const base = DEMO_ATHLETES.find((a) => a.id === 'two-matches')!.schedule;
 const withEvents = (events: Schedule['events']): Schedule => ({ ...base, events });
 const card = (w: Week, title: string) => w.days.find((d) => d.lift?.title === title)!.lift!;
 const day = (w: Week, title: string) => w.days.find((d) => d.lift?.title === title)!.name;
-const demo = (id: string) => build(DEMO_ATHLETES.find((a) => a.id === id)!.schedule);
+const demo = (id: string) => buildWeek({ routines: demoRoutines(id), muscles: DEMO_MUSCLES, schedule: DEMO_ATHLETES.find((a) => a.id === id)!.schedule, sessions: demoSessions(id), now: DEMO_NOW });
 
 describe('a swimmer with a meet on Saturday morning', () => {
 	const w = build(withEvents([{ id: 'meet', sport: 'swimming', kind: 'match', weekday: 5, startMinute: 10 * 60 }]));
@@ -54,10 +54,12 @@ describe('a grappler on competition morning', () => {
 		expect(changed).not.toContain('Triceps Pushdown');
 	});
 
-	it('cuts the leg day before sparring only as far as a moderate session', () => {
-		// A moderate session keeps its jumps; only a cut to a short one takes them out.
-		expect(card(w, 'Legs').load).toBe('7 leg sets · 3 jump sets');
-		expect(card(w, 'Legs').trimmed!.steps.join(' ')).toContain('7 working sets');
+	it('swaps the leg day off the sparring morning instead of cutting it', () => {
+		expect(day(w, 'Legs')).toBe('Thursday');
+		expect(day(w, 'Pull')).toBe('Wednesday');
+		expect(card(w, 'Legs').trimmed).toBeUndefined();
+		expect(card(w, 'Legs').load).toBe('10 leg sets, 1 to failure · 3 jump sets');
+		expect(w.problems).toEqual([]);
 	});
 });
 
@@ -82,9 +84,11 @@ describe('the numbers on a card', () => {
 describe('a footballer who plays on Sunday', () => {
 	const w = build(withEvents([{ id: 'm', sport: 'football', kind: 'match', weekday: 6, startMinute: 15 * 60 }]));
 
-	it('keeps the Wednesday leg day, as a moderate session', () => {
-		expect(day(w, 'Legs')).toBe('Wednesday');
-		expect(card(w, 'Legs').load).toBe('7 leg sets · 3 jump sets');
+	it('swaps the leg day one day later, clear of last Sunday and three days before the next, and keeps it whole', () => {
+		expect(day(w, 'Legs')).toBe('Thursday');
+		expect(day(w, 'Pull')).toBe('Wednesday');
+		expect(card(w, 'Legs').badge).toBe('moved');
+		expect(card(w, 'Legs').load).toBe('10 leg sets, 1 to failure · 3 jump sets');
 	});
 });
 
@@ -106,7 +110,25 @@ describe('the demo athletes, each on their own week', () => {
 	});
 
 	it('shows a footballer, a padel player and a cyclist among the first four', () => {
-		expect(DEMO_ATHLETES.slice(0, 4).map((a) => a.id)).toEqual(['two-matches', 'footballer', 'padel', 'cyclist']);
+		expect(DEMO_ATHLETES.slice(0, 4).map((a) => a.id)).toEqual(['footballer', 'padel', 'two-matches', 'cyclist']);
+	});
+
+	it('opens on a Sunday-league footballer whose Friday leg day swaps with Wednesday, nothing cut', () => {
+		const w = demo('footballer');
+		expect(DEMO_ATHLETES[0].schedule.events.map((e) => e.kind).sort()).toEqual(['match', 'practice', 'practice']);
+		expect(day(w, 'Legs')).toBe('Wednesday');
+		expect(card(w, 'Legs').moved!.text).toBe('Moved from Friday: your football match is 2 days away.');
+		expect(card(w, 'Pull').moved!.text).toBe('Moved from Wednesday to make room for Legs.');
+		expect(w.days.every((d) => !d.lift?.trimmed)).toBe(true);
+		expect(w.changes).toBe(2);
+	});
+
+	it('swaps the padel player\'s leg day with the next day instead of cutting it the morning after a match', () => {
+		const w = demo('padel');
+		expect(day(w, 'Legs')).toBe('Thursday');
+		expect(card(w, 'Legs').trimmed).toBeUndefined();
+		// The Tuesday league night was marked low-key: the overhead preference does not touch that morning's session.
+		expect(card(w, 'Push').badge).toBe('unchanged');
 	});
 
 	it('plans the padel tournament day as one long day: the legs get two days, not one', () => {

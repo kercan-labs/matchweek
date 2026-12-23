@@ -2,7 +2,7 @@ import { parseDayPrefix, withDay } from './dayprefix';
 import { describeFinding, describeTrim, matchDayLabel, shortCause, type Described } from './describe';
 import { fitsPlace, profileRoutine } from './engine/classify';
 import { BASELINE_WEEKS, loadReport, sportWeek } from './load';
-import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf, withDayLoad } from './engine/sports';
+import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf, withDayLoad, minutesOf } from './engine/sports';
 import { dayGap, DEFAULT_LIFT_MINUTES, eventEnd } from './engine/time';
 import { applyTrims, evaluateSession, trimsFor } from './engine/evaluate';
 import { fitsInFull, MAX_PLANNED, planWeek, worstFinding } from './engine/plan';
@@ -527,7 +527,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		sports: [...new Set(schedule.events.map((e) => e.sport))],
 		next,
 		until: thisWeek.start + 7 * DAY_MS,
-		prevention: preventionFor(placed.map((p) => ({ weekday: (slotById.get(p.a.slotId) as LiftSlot).weekday, titles: p.routine.exercises.map((e) => e.title) })), events),
+		prevention: preventionFor(placed.map((p) => ({ weekday: (slotById.get(p.a.slotId) as LiftSlot).weekday, titles: p.routine.exercises.map((e) => e.title), cut: p.a.removedSets > 0, startMinute: (slotById.get(p.a.slotId) as LiftSlot).startMinute })), events),
 		changes: [...cards.values()].filter((c) => c.moved || c.trimmed).length,
 		lifts: cards.size,
 		liftDays: guessedDays ? cards.size : slots.size,
@@ -584,13 +584,15 @@ export { clock };
 /** The body of Hevy's "create routine" request. Only fields Hevy documents are copied. */
 const NORDIC = /nordic/i;
 const COPENHAGEN = /copenhagen/i;
+/** App default: no Nordic suggestion inside the first day after a match. */
+const NORDIC_HOURS_AFTER_MATCH = 24;
 const CUFF = /external rotation|face pull|y[- ]?t[- ]?w|pull[- ]?apart|reverse fly|rear delt|scap|cuff/i;
 
 /**
  * R13 and R15: what the sport's prevention evidence asks for and this week's sessions do not
  * contain. Read from exercise names; the app never adds an exercise, it only says so.
  */
-function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }[], events: readonly SportEvent[]): Week['prevention'] {
+function preventionFor(sessions: readonly { weekday: Weekday; titles: string[]; cut?: boolean; startMinute?: number }[], events: readonly SportEvent[]): Week['prevention'] {
 	const out: Week['prevention'] = [];
 	if (sessions.length === 0) return out;
 	const plays = (...sports: string[]) => events.some((e) => sports.includes(e.sport));
@@ -602,14 +604,20 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[] }
 			// Nordics leave the hamstrings sore: never the day of a match or the three days before it (R13).
 			const matches = events.filter((e) => e.kind === 'match');
 			const daysToNext = (weekday: number) => Math.min(7, ...matches.map((m) => (((m.weekday - weekday) % 7) + 7) % 7));
-			const best = [...sessions].sort((a, b) => daysToNext(b.weekday) - daysToNext(a.weekday))[0];
-			const days = daysToNext(best.weekday);
+			// A session this week's plan already had to cut down (too soon after a match of any sport, or too close to one) is not the place for more hamstring work.
+			// Nor is the first day after a match of any sport: the one scheduling study (Lovell2018sched) had a day in between and one sport.
+			const WEEK = 7 * 24 * 60;
+			const sinceMatch = (s: { weekday: number; startMinute?: number }) =>
+				Math.min(WEEK, ...matches.map((m) => (((s.weekday * 1440 + (s.startMinute ?? 18 * 60) - (m.weekday * 1440 + m.startMinute + minutesOf(m))) % WEEK) + WEEK) % WEEK));
+			const open = sessions.filter((s) => !s.cut && sinceMatch(s) >= NORDIC_HOURS_AFTER_MATCH * 60);
+			const best = [...(open.length ? open : sessions)].sort((a, b) => daysToNext(b.weekday) - daysToNext(a.weekday))[0];
+			const days = open.length ? daysToNext(best.weekday) : 0;
 			const where =
 				matches.length === 0
 					? `Any lifting day works, for example ${DAY_LONG[best.weekday]}.`
 					: days >= 4
 						? `Best day: ${DAY_LONG[best.weekday]}, ${days === 7 ? 'a full week' : `${days} days`} before your next match.`
-						: 'No good day this week: every lifting day is within three days of a match. Leave it for a quieter week.';
+						: 'No good day this week: every lifting day is within three days of a match, within a day after one, or already cut down for one. Leave it for a quieter week.';
 			out.push({
 				short: `Once a week: ${missing.join(' and ')}.`,
 				text: `Not in this week's sessions. In trials with footballers, teams that did ${missing.length === 2 ? 'these exercises' : 'this exercise'} about once a week in season had fewer hamstring and groin injuries. That is a finding about the exercise in those teams, not a promise for you, and not something this schedule has been tested for. ${where}`,

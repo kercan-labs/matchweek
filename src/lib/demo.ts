@@ -1,5 +1,5 @@
 import type { PastSession } from './lookback';
-import type { Schedule } from './schedule';
+import { DAY_SHORT, type Schedule } from './schedule';
 import type { HevyRoutine } from './week';
 
 /**
@@ -98,27 +98,22 @@ const FOUR = ['demo-push', 'demo-legs', 'demo-pull', 'demo-full'];
 /** Sample athletes: the same gym programme around different sports, each on their own lifting days. */
 export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule: Schedule }[] = [
 	{
-		id: 'two-matches',
-		label: 'Two match nights',
-		about: '5-a-side on Tuesday night and volleyball on Thursday night. Lifts before work, Tuesday to Saturday.',
-		schedule: week([
-			{ id: 'fives', sport: 'fiveaside', kind: 'match', weekday: 1, startMinute: 21 * 60 + 30 },
-			{ id: 'volley', sport: 'volleyball', kind: 'match', weekday: 3, startMinute: 21 * 60 + 30 }
-		])
-	},
-	{
 		id: 'footballer',
 		label: 'Sunday league football',
-		about: 'Football practice on Thursday evening and a league match on Sunday morning. Lifts after work, Tuesday to Friday.',
-		schedule: week(
-			[
-				{ id: 'fp', sport: 'football', kind: 'practice', weekday: 3, startMinute: 20 * 60 },
-				{ id: 'fm', sport: 'football', kind: 'match', weekday: 6, startMinute: 11 * 60 }
-			],
-			[1, 2, 3, 4],
-			17 * 60 + 30,
-			FOUR
-		)
+		about: 'Team practice on Tuesday and Thursday evening, a league match on Sunday morning. Lifts after work on Monday, Wednesday and Friday.',
+		schedule: {
+			...week(
+				[
+					{ id: 'fp1', sport: 'football', kind: 'practice', weekday: 1, startMinute: 20 * 60 },
+					{ id: 'fp2', sport: 'football', kind: 'practice', weekday: 3, startMinute: 20 * 60 },
+					{ id: 'fm', sport: 'football', kind: 'match', weekday: 6, startMinute: 11 * 60 }
+				],
+				[0, 2, 4],
+				18 * 60 + 30,
+				['demo-push', 'demo-pull', 'demo-legs']
+			),
+			slots: ([0, 2, 4] as const).map((weekday) => ({ id: `d${weekday}`, weekday, startMinute: 18 * 60 + 30, place: 'gym' as const }))
+		}
 	},
 	{
 		id: 'padel',
@@ -134,6 +129,15 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 			7 * 60,
 			FOUR
 		)
+	},
+	{
+		id: 'two-matches',
+		label: 'Two match nights',
+		about: '5-a-side on Tuesday night and volleyball on Thursday night. Lifts before work, Tuesday to Saturday.',
+		schedule: week([
+			{ id: 'fives', sport: 'fiveaside', kind: 'match', weekday: 1, startMinute: 21 * 60 + 30 },
+			{ id: 'volley', sport: 'volleyball', kind: 'match', weekday: 3, startMinute: 21 * 60 + 30 }
+		])
 	},
 	{
 		id: 'cyclist',
@@ -217,16 +221,28 @@ export const DEMO_NOW = Date.UTC(2027, 0, 4, 6, 0);
  * Six made-up weeks of workouts before the demo's today: the leg day skipped in two of them
  * and done on Wednesday, the day before a match, in the rest.
  */
-export const DEMO_SESSIONS: PastSession[] = Array.from({ length: 6 }, (_, w) => {
-	const monday = DEMO_NOW - (w + 1) * 7 * 86_400_000 + 3_600_000;
-	const at = (day: number, legSets: number, upperSets: number, routineId: string, legFailureSets = 0): PastSession => ({
-		start: monday + day * 86_400_000,
-		end: monday + day * 86_400_000 + 3_600_000,
-		legSets,
-		legFailureSets,
-		upperSets,
-		routineId
-	});
-	const legDay = w === 1 || w === 4 ? [] : [at(2, 10, 0, 'demo-legs', 1)];
-	return [at(1, 0, 13, 'demo-push'), ...legDay, at(3, 0, 14, 'demo-pull'), at(4, 4, 8, 'demo-full'), at(5, 0, 11, 'demo-core')];
-}).flat();
+const history = (days: Record<string, number>, everyWeek = false): PastSession[] =>
+	Array.from({ length: 6 }, (_, w) => {
+		const monday = DEMO_NOW - (w + 1) * 7 * 86_400_000 + 3_600_000;
+		const at = (routineId: string, legSets: number, upperSets: number, legFailureSets = 0): PastSession[] =>
+			days[routineId] === undefined
+				? []
+				: [{ start: monday + days[routineId] * 86_400_000, end: monday + days[routineId] * 86_400_000 + 3_600_000, legSets, legFailureSets, upperSets, routineId }];
+		const legDay = !everyWeek && (w === 1 || w === 4) ? [] : at('demo-legs', 10, 0, 1);
+		return [...at('demo-push', 0, 13), ...legDay, ...at('demo-pull', 0, 14), ...at('demo-full', 4, 8), ...at('demo-core', 0, 11)];
+	}).flat();
+
+export const DEMO_SESSIONS: PastSession[] = history({ 'demo-push': 1, 'demo-legs': 2, 'demo-pull': 3, 'demo-full': 4, 'demo-core': 5 });
+
+/** The footballer's own habit: push on Monday, pull on Wednesday, legs on Friday. */
+const FOOTBALLER_DAYS: Record<string, number> = { 'demo-push': 0, 'demo-pull': 2, 'demo-legs': 4 };
+const FOOTBALLER_SESSIONS = history(FOOTBALLER_DAYS, true);
+const FOOTBALLER_ROUTINES = DEMO_ROUTINES.map((r) =>
+	FOOTBALLER_DAYS[r.id] === undefined ? r : { ...r, title: `${DAY_SHORT[FOOTBALLER_DAYS[r.id]]} · ${r.title.replace(/^\w+ · /, '')}` }
+);
+
+/** The routines a sample athlete has in Hevy: the same programme, named for their own days. */
+export const demoRoutines = (id: string): HevyRoutine[] => (id === 'footballer' ? FOOTBALLER_ROUTINES : DEMO_ROUTINES);
+
+/** The workouts a sample athlete logged before the demo's today. */
+export const demoSessions = (id: string): PastSession[] => (id === 'footballer' ? FOOTBALLER_SESSIONS : DEMO_SESSIONS);

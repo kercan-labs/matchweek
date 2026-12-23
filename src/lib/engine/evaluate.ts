@@ -82,7 +82,9 @@ export function evaluateSession(
 				// Before a half marathon or longer the last hard leg session is three days out (R23).
 				// The third day is for sports that load the legs or the jump heavily; elsewhere two days are the window.
 				const heavySport = sport.legs === 3 || sport.jump >= 2;
-				const window = legs ? Math.max(heavySport ? PRE_MATCH_WINDOW_HOURS[load] : PRE_MATCH_WINDOW_HOURS.hard, legHoursBefore(event)) : PRE_MATCH_LOW_LEG_HOURS;
+				// The longer window is for a high-volume session or one with a set taken to failure (R1).
+				const big = load === 'high' || profile.legFailureSets > 0;
+				const window = legs ? Math.max(heavySport && big ? PRE_MATCH_WINDOW_HOURS.high : PRE_MATCH_WINDOW_HOURS.hard, legHoursBefore(event)) : PRE_MATCH_LOW_LEG_HOURS;
 				if (sameDay) {
 					findings.push({
 						rule: 'R10',
@@ -171,7 +173,8 @@ export function evaluateSession(
 			}
 		}
 
-		if (profile.overheadSets > 0 && sameDay && sport.upper >= 2 && !event.easy) {
+		// A labelled preference, not a rule: it is not applied before a session the athlete called easy or low-key.
+		if (profile.overheadSets > 0 && sameDay && sport.upper >= 2 && !event.easy && !event.through) {
 			findings.push({
 				rule: 'P1',
 				severity: 'note',

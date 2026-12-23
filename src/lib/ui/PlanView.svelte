@@ -36,20 +36,6 @@
 	<p class="legend" aria-hidden="true">{#each tones as t (t)}<span class={['key', t]}>{TONE[t]}</span>{/each}</p>
 {/if}
 {#if week.legRoom}<p class="leg-room">{week.legRoom}</p>{/if}
-{#if briefs.length}
-	<section class="brief" aria-label="What Matchweek applies for your sport">
-		{#each briefs as b (b.sport)}
-			<div class="brief-sport">
-				<h3><span class="tile sport" aria-hidden="true"><Glyph name={b.sport} /></span>For {b.name.toLowerCase()} <span class="grade">after-{b.sport === 'other' ? 'competition' : briefWord(b.sport)} hours: {b.grade.toLowerCase()} evidence</span></h3>
-				<ul>
-					<li>{b.after}</li>
-					<li>{b.before}</li>
-					<li class="muted">{b.sure}</li>
-				</ul>
-			</div>
-		{/each}
-	</section>
-{/if}
 <ol class="plan">
 	{#each week.days as day (day.weekday)}
 		{const lift = $derived(day.lift)}
@@ -113,6 +99,21 @@
 		</li>
 	{/each}
 </ol>
+
+{#if briefs.length}
+	<section class="brief" aria-label="What Matchweek applies for your sport">
+		{#each briefs as b (b.sport)}
+			<div class="brief-sport">
+				<h3><span class="tile sport" aria-hidden="true"><Glyph name={b.sport} /></span>For {b.name.toLowerCase()} <span class="grade">after-{b.sport === 'other' ? 'competition' : briefWord(b.sport)} hours: {b.grade.toLowerCase()} evidence</span></h3>
+				<ul>
+					<li>{b.after}</li>
+					<li>{b.before}</li>
+					<li class="muted">{b.sure}</li>
+				</ul>
+			</div>
+		{/each}
+	</section>
+{/if}
 
 {#if week.prevention.length}
 	<section class="tips" aria-label="Suggestions for your sport">

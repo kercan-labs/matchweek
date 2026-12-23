@@ -282,8 +282,7 @@ button.link.small { font-size: inherit; }
 .tips h3 { margin: 0 0 var(--s2); font-size: var(--fs-md); }
 .tips .tip { margin: var(--s3) 0 0; font-weight: 650; }
 @media (min-width: 56rem) {
-	.plan { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-	.plan .card.rest { grid-column: 1 / -1; }
+	.plan, .strip, .legend, .leg-room, .brief { max-width: 46rem; }
 	.presets { flex-wrap: wrap; overflow: visible; }
 	.tips, .send, details.panel, .waiting { max-width: 46rem; }
 }
@@ -433,3 +432,21 @@ ul.fixtures li { margin: 0; padding: var(--s3) var(--s4); border-radius: 14px; b
 	.s-marks { gap: 0.25rem; }
 }
 html, body { overflow-x: clip; }
+
+/* What a send puts into Hevy: a folder and its routine names. */
+.folder { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-lg); padding: var(--s4); margin: var(--s5) 0; max-width: 46rem; }
+.folder header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2); margin-bottom: var(--s3); }
+.folder header .glyph { width: 1.4rem; height: 1.4rem; color: var(--accent); flex: none; }
+.folder-name { font-weight: 800; font-size: var(--fs-lg); letter-spacing: -0.01em; margin-right: var(--s2); }
+.folder ul { display: grid; gap: var(--s2); }
+.folder li { display: grid; gap: 0.1rem; padding: var(--s3); border-radius: 12px; background: var(--surface-2); }
+.folder .r-title { font-weight: 700; overflow-wrap: anywhere; }
+.folder > p { margin: var(--s3) 0 0; }
+.folder.compact { margin: 0; box-shadow: var(--shadow); max-width: 26rem; width: 100%; }
+.eyebrow { display: inline-block; margin: 0 0 var(--s3); font-size: var(--fs-sm); font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent); }
+.showcase { display: grid; gap: var(--s3); grid-template-columns: repeat(3, minmax(0, 1fr)); margin-bottom: var(--s4); }
+.showcase li { display: grid; justify-items: center; gap: var(--s2); padding: var(--s4) var(--s2); border: 1px solid var(--line); border-radius: var(--r-lg); background: var(--surface); font-weight: 800; text-align: center; }
+.showcase .glyph { width: 2rem; height: 2rem; color: var(--match); }
+.showcase li span { font-weight: 400; }
+.lands { display: grid; gap: var(--s4); align-items: start; }
+@media (min-width: 52rem) { .lands { grid-template-columns: 1fr 1fr; } }

@@ -55,18 +55,22 @@ export function worstFinding(findings: readonly Finding[]): Finding | undefined 
  * The owner's week is kept wherever it can be. A session only leaves its day for a day
  * where its equipment is and where it either fits as written, or needs a smaller cut than
  * on its own day and ends up breaking no rule and drawing no caution. If there is no such
- * day it stays and is cut down. A move costs more than taking a few sets off, so a small
- * cut keeps the session on its day and only a big one moves it.
+ * day it stays and is cut down.
+ *
+ * Moving comes before cutting: a move, or a swap of two sessions, costs less than a single
+ * set taken out for a rule, so sets are only cut when no arrangement of the week avoids it.
+ * A cut made for a labelled preference alone (no rule, no caution) is not a reason to move.
  */
 const BROKEN = 1000;
 const PER_REMOVED_SET = 10;
-const MOVED = 60;
+const PER_PREFERENCE_SET = 2;
+const MOVED = 4;
 const NOT_PLACED = 100_000;
 /**
  * The same body area on two days running. A training preference, not a match rule: it
  * decides between otherwise equal plans and never moves a session off its day.
  */
-const BACK_TO_BACK = 5;
+const BACK_TO_BACK = 1;
 
 const sharedAreas = (a: readonly string[], b: readonly string[]) => a.filter((g) => b.includes(g));
 /** No leg session in the week although the user has one: R11 asks for one every week in season. */
@@ -99,7 +103,7 @@ function place(slot: LiftSlot, routine: PlannedRoutine, events: readonly SportEv
 		sum(broken) * BROKEN +
 		sum(remaining.filter((f) => f.severity !== 'conflict')) +
 		sum(findings) +
-		removedSets * PER_REMOVED_SET +
+		removedSets * (findings.some((f) => f.severity !== 'note') ? PER_REMOVED_SET : PER_PREFERENCE_SET) +
 		(moved ? MOVED : 0);
 	return {
 		slotId: slot.id,
