@@ -103,7 +103,7 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<meta name="description" content={t`Plan your gym week around match day. For footballers who lift, and for basketball, padel and other sports too. An independent companion for Hevy.`} />
+	<meta name="description" content={t`Plan your gym week around your matches, races and tournaments. For athletes who lift: football, basketball, padel, running and more. An independent companion for Hevy.`} />
 </svelte:head>
 
 <div class="topbar">

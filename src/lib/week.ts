@@ -69,6 +69,8 @@ export interface LiftCard {
 	/** What still applies after the changes. */
 	notes: Described[];
 	stillTooClose: boolean;
+	/** A workout from this routine is already logged in the week shown; `weekday` is the day it was really done. */
+	done?: { weekday: Weekday; otherDay: boolean };
 	/** Another free day on which this session would fit without being cut down. */
 	fitsInFullOn?: { weekday: Weekday; minute: number };
 }
@@ -100,6 +102,8 @@ export interface Week {
 	sports: string[];
 	changes: number;
 	lifts: number;
+	/** How many of the week's sessions are already logged in Hevy. */
+	done: number;
 	/** True when nothing said which days the user lifts, so the planner chose them. */
 	guessedDays: boolean;
 	/** Lifting days this week; the rest are rest days. */
@@ -539,6 +543,16 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		};
 	});
 
+	// What is already done, by routine and not by day: a session done from the copy or from the
+	// athlete's own routine, on its day or another, is the same session. Each workout marks one card.
+	const weekEnd = thisWeek.start + 7 * DAY_MS;
+	for (const s of [...sessions].filter((s) => s.routineId && s.start >= thisWeek.start && s.start < weekEnd).sort((a, b) => a.start - b.start)) {
+		const on = Math.min(6, Math.floor((s.start - thisWeek.start) / DAY_MS)) as Weekday;
+		const open = days.filter((d) => d.lift && !d.lift.done && d.lift.routineId === s.routineId);
+		const day = open.find((d) => d.weekday === on) ?? open[0];
+		if (day?.lift) day.lift.done = { weekday: on, otherDay: day.weekday !== on };
+	}
+
 	const anySlot = [...slots.values()][0];
 	// Which of the athlete's own lifting days take a full leg session at the usual hour, if any.
 	const openLiftDays = plan.openLegDays.filter((d) => slots.has(d));
@@ -560,6 +574,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		prevention: preventionFor(placed.map((p) => ({ weekday: (slotById.get(p.a.slotId) as LiftSlot).weekday, titles: p.routine.exercises.map((e) => e.title), cut: p.a.removedSets > 0, startMinute: (slotById.get(p.a.slotId) as LiftSlot).startMinute })), events),
 		changes: [...cards.values()].filter((c) => c.moved || c.trimmed).length,
 		lifts: cards.size,
+		done: days.filter((d) => d.lift?.done).length,
 		liftDays: guessedDays ? cards.size : slots.size,
 		guessedDays,
 		unplaced: plan.unassigned.map((id) => {

@@ -499,7 +499,6 @@ export const ES: Record<string, string> = {
 	"Nothing is sent to Hevy yet. You see the plan first.": "Todavía no se envía nada a Hevy. Primero ves el plan.",
 
 	// Header, footer, connection
-	"Plan your gym week around match day. For footballers who lift, and for basketball, padel and other sports too. An independent companion for Hevy.": "Organiza tu semana de gimnasio en función del día de partido. Para futbolistas que hacen pesas, y también para baloncesto, pádel y otros deportes. Un complemento independiente para Hevy.",
 	"Matchweek home": "Inicio de Matchweek",
 	"Main": "Principal",
 	"My week": "Mi semana",
@@ -523,12 +522,9 @@ export const ES: Record<string, string> = {
 	"This page is kept in English: it quotes the rules and the studies as they were written and checked.": "Esta página se deja en inglés: cita las reglas y los estudios tal como se escribieron y se comprobaron.",
 
 	// Landing
-	"Matchweek: for footballers who lift": "Matchweek: para futbolistas que hacen pesas",
 	"Your data has been deleted and you are disconnected here. To remove the connection on Hevy's side too, open Hevy → Settings → Apps and AI plugins.": "Tus datos se han eliminado y aquí ya estás desconectado. Para quitar también la conexión por parte de Hevy, abre Hevy → Ajustes → Apps y plugins de IA.",
-	"Built for footballers who lift": "Hecho para futbolistas que hacen pesas",
 	"Lift around your matches,": "El gimnasio, a favor de tus partidos,",
 	"not into them.": "no en contra.",
-	"Two practices and a Sunday match? Matchweek keeps your own Hevy routines and moves or lightens only the gym sessions that clash with them, and shows why.": "¿Dos entrenos y partido el domingo? Matchweek mantiene tus rutinas de Hevy y solo mueve o aligera las sesiones de gimnasio que chocan con ellos, y te explica por qué.",
 	"Open your week": "Abrir mi semana",
 	"Connect Hevy": "Conectar Hevy",
 	"Try the demo": "Probar la demo",
@@ -723,5 +719,25 @@ export const ES: Record<string, string> = {
 	"Before your last competitions": "Antes de tus últimas competiciones",
 	"What do you play?": "¿Qué deporte practicas?",
 	"+ Match or another sport": "+ Partido u otro deporte",
-	"One line per day, one sentence per change. One confirmation copies it to Hevy.": "Una línea por día, una frase por cambio. Con una confirmación se copia a Hevy."
+	"One line per day, one sentence per change. One confirmation copies it to Hevy.": "Una línea por día, una frase por cambio. Con una confirmación se copia a Hevy.",
+
+	// Sent state, done sessions, refresh
+	"Plan your gym week around your matches, races and tournaments. For athletes who lift: football, basketball, padel, running and more. An independent companion for Hevy.": "Organiza tu semana de gimnasio en función de tus partidos, carreras y torneos. Para deportistas que hacen pesas: fútbol, baloncesto, pádel, running y más. Un complemento independiente para Hevy.",
+	"Matchweek: for athletes who lift": "Matchweek: para deportistas que hacen pesas",
+	"For athletes who lift": "Para deportistas que hacen pesas",
+	"A match, a race or a tournament this week? Matchweek keeps your own Hevy routines and moves or lightens only the gym sessions that clash with it, and shows why.": "¿Partido, carrera o torneo esta semana? Matchweek mantiene tus rutinas de Hevy y solo mueve o aligera las sesiones de gimnasio que chocan con tu competición, y te explica por qué.",
+	"Up to date in Hevy ✓": "Al día en Hevy ✓",
+	"Your plan changed": "Tu plan ha cambiado",
+	"Update in Hevy": "Actualizar en Hevy",
+	"Send anyway": "Enviar de todos modos",
+	"Train from the \"Matchweek\" folder in Hevy. Your own routines are never changed.": "Entrena desde la carpeta «Matchweek» de Hevy. Tus rutinas nunca se modifican.",
+	"Done ✓": "Hecha ✓",
+	"Done ✓ on {0}": "Hecha ✓ el {0}",
+	"{0} of {1} done": "{0} de {1} hechas",
+	"Updated just now": "Actualizado ahora mismo",
+	"No new workouts": "Ningún entrenamiento nuevo",
+	"1 new workout": "1 entrenamiento nuevo",
+	"{0} new workouts": "{0} entrenamientos nuevos",
+	"1 workout is no longer in Hevy and was taken out": "1 entrenamiento ya no está en Hevy y se ha quitado",
+	"{0} workouts are no longer in Hevy and were taken out": "{0} entrenamientos ya no están en Hevy y se han quitado"
 };

@@ -77,6 +77,7 @@ function account(week: Schedule = { ...schedule(twoMatches, [1, 2, 3]), ready: t
 		folders,
 		setWeek: (w: Schedule) => real.setSchedule(user, JSON.stringify((saved = w))),
 		add: (r: Routine) => routines.push(r),
+		remove: (id: string) => (routines = routines.filter((r) => r.id !== id)),
 		move: (id: string, folder_id: number | null) => (routines = routines.map((r) => (r.id === id ? { ...r, folder_id } : r)))
 	};
 }
@@ -107,6 +108,24 @@ describe('sending the week to Hevy', () => {
 		expect(acc.writes.map((w) => w.id).sort()).toEqual([...ids].sort());
 		expect(acc.copies()).toHaveLength(3);
 		expect(acc.originals()).toBe(before);
+	});
+
+	it('knows whether Hevy holds this plan: never sent, up to date, changed, and copies gone', async () => {
+		const acc = account();
+		const state = async () => (await acc.sender.preview(acc.user)).sent;
+		expect(await state()).toBe('never');
+		await acc.sendAll();
+		expect(await state()).toBe('current');
+
+		// The week changes: the copies in Hevy no longer hold the plan.
+		acc.setWeek({ ...schedule(twoMatches.slice(0, 1), [1, 2, 3]), ready: true });
+		expect(await state()).toBe('changed');
+		await acc.sendAll();
+		expect(await state()).toBe('current');
+
+		// A copy deleted in Hevy: sending is a first send again, not "up to date".
+		acc.remove(acc.copies()[0].id);
+		expect(await state()).toBe('never');
 	});
 
 	it('replaces last week with this week: copies follow their routine, the one no longer used is marked old', async () => {

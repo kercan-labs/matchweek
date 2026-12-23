@@ -527,3 +527,7 @@ html, body { overflow-x: clip; }
 	.row-card.closed .row-head .link { margin-left: calc(2.5rem + var(--s3)); }
 	.row-card.closed .row-head .link + .link { margin-left: 0; }
 }
+
+.plan .done-line { margin: 0 0 var(--s2); }
+.done-count { color: var(--ok, inherit); }
+.badge2.done::before { content: none; }

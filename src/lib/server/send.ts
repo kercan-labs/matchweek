@@ -34,7 +34,19 @@ export type WeekView = Omit<Week, 'sends'> & {
 	limited: boolean;
 	/** Not known to be limited, but the week would not fit under the free plan's limit. */
 	mayNotFit: boolean;
+	/**
+	 * How the plan stands next to what was last written to Hevy: `current` when the copies there
+	 * hold exactly this, `changed` when the plan has moved on since, `never` when nothing was sent
+	 * (or the copies are gone, so sending is the first send again).
+	 */
+	sent: 'never' | 'current' | 'changed';
 };
+
+/** One fingerprint for a set of written sessions, whatever their order. */
+const signature = (items: readonly { routineId: string; digest: string }[]): string =>
+	createHash('sha256')
+		.update(items.map((i) => `${i.routineId}|${i.digest}`).sort().join('\n'))
+		.digest('base64url');
 
 interface Prepared extends SendPreview {
 	body: object;
@@ -115,7 +127,12 @@ export class Sender {
 	/** `which` asks for the current week or the one after; left out, the planner chooses (see buildWeek). */
 	async preview(userId: number, which?: 'this' | 'next', locale?: Locale): Promise<WeekView> {
 		const { week, items, leftover, limited, mayNotFit } = await this.prepare(userId, which, locale);
-		return { ...week, sends: items.map(({ body: _body, target: _target, ...item }) => item), leftover: leftover.length, limited, mayNotFit };
+		const writes = items.filter((i) => i.action !== 'keep');
+		const last = this.store.getSent(userId);
+		// Copies that are no longer in Hevy make it a first send again, whatever was sent before.
+		const there = writes.length > 0 && writes.every((i) => i.action === 'update');
+		const sent = !last || !there ? 'never' : last === signature(writes) ? 'current' : 'changed';
+		return { ...week, sends: items.map(({ body: _body, target: _target, ...item }) => item), leftover: leftover.length, limited, mayNotFit, sent };
 	}
 
 	/**
@@ -149,6 +166,7 @@ export class Sender {
 		};
 		const result: SendResult = { created: [], updated: [], retired: 0, kept: 0, own: items.filter((i) => i.action === 'keep').map(own) };
 		result.kept = result.own.length;
+		const written: Prepared[] = [];
 		// Nothing fits and nothing is there to update: no folder is made for nothing.
 		if (!items.some((i) => i.action !== 'keep')) return result;
 		try {
@@ -173,6 +191,7 @@ export class Sender {
 				await this.hevy.updateRoutine(userId, item.target as string, ours, item.body);
 				this.store.putCopy(userId, item.target as string, item.routineId);
 				result.updated.push(item.newTitle);
+				written.push(item);
 			}
 			for (const [n, item] of creates.entries()) {
 				let made: Routine;
@@ -194,6 +213,7 @@ export class Sender {
 						await this.hevy.updateRoutine(userId, from.target as string, ours, waiting.body);
 						this.store.putCopy(userId, from.target as string, waiting.routineId);
 						result.updated.splice(result.updated.indexOf(from.newTitle), 1, waiting.newTitle);
+						written.splice(written.indexOf(from), 1, waiting);
 						result.own.push(own(from));
 					}
 					result.kept = result.own.length;
@@ -203,11 +223,14 @@ export class Sender {
 				this.store.putCopy(userId, made.id, item.routineId);
 				if (made.folder_id !== inFolder) throw new HevyUnavailable('A copy was not created in the Matchweek folder');
 				result.created.push(item.newTitle);
+				written.push(item);
 			}
 			for (const old of fresh ? [] : leftover) {
 				await this.hevy.updateRoutine(userId, old.id, ours, toRoutineBody(old.exercises, (locale && setLocale(locale), retiredTitle(old.title)), t`Made by Matchweek. Not part of the current week.`));
 				result.retired += 1;
 			}
+			// Only a send that ran to its end is remembered as what Hevy holds.
+			this.store.setSent(userId, signature(written));
 		} finally {
 			// Whatever was written must show up on the next read.
 			this.sync.refresh(userId);

@@ -15,6 +15,7 @@ const DAYS3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const DIAS3 = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 const dayIndex = (line: string) => Math.max(DAYS3.indexOf(line.slice(0, 3)), DIAS3.indexOf(line.slice(0, 3)));
 const inWeekOrder = (lines: string[]): string[] => [...lines].sort((a, b) => dayIndex(a) - dayIndex(b));
+const count = (value: string | null): number => Math.min(99, Math.max(0, Math.trunc(Number(value)) || 0));
 const whichWeek = (value: unknown): 'this' | 'next' | undefined => (value === 'this' || value === 'next' ? value : undefined);
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -53,6 +54,8 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		now: Date.now(),
 		asked: whichWeek(url.searchParams.get('week')),
 		fresh: url.searchParams.has('fresh'),
+		// What the refresh found. Only small counts are shown, whatever the address says.
+		found: url.searchParams.has('new') ? { added: count(url.searchParams.get('new')), gone: count(url.searchParams.get('gone')) } : null,
 		teamAdded: url.searchParams.get('team') === 'added',
 		team: teamLink(user.id, locals.locale)
 	};

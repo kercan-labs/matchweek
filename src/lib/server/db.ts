@@ -74,7 +74,9 @@ const MIGRATIONS: string[] = [
 		team BLOB,
 		expires_at INTEGER NOT NULL
 	) STRICT;
-	CREATE INDEX oauth_pending_expiry ON oauth_pending(expires_at);`
+	CREATE INDEX oauth_pending_expiry ON oauth_pending(expires_at);`,
+	// A fingerprint of the week last written to Hevy, so the page can tell "up to date" from "changed".
+	`ALTER TABLE users ADD COLUMN sent_digest TEXT;`
 ];
 
 export type Db = DatabaseSync;

@@ -75,6 +75,9 @@
 	const empty = $derived(week?.days.filter((d) => d.free).length ?? 0);
 	const writes = $derived(sends.filter((s) => s.action !== 'keep'));
 	const inHevy = $derived(writes.length > 0 && writes.every((s) => s.action === 'update'));
+	/** The copies in Hevy hold exactly this plan / the plan has changed since it was sent. */
+	const current = $derived(week?.sent === 'current');
+	const changed = $derived(week?.sent === 'changed');
 	const updating = $derived(sends.some((s) => s.action === 'update'));
 	const kept = $derived(sends.filter((s) => s.action === 'keep'));
 	/** The week the visitor asked for in the address, if any. */
@@ -108,12 +111,12 @@
 			<h1>{week.next ? t`Next week` : t`Your week`}</h1>
 			{#if week.range}
 				<p class="muted range">
-					{week.range}{#if week.next && !asked} · {t`this week's lifting is done, so this is the week ahead`}{/if}
+					{week.range}{#if week.done > 0}{' · '}<strong class="done-count">{t`${week.done} of ${week.lifts} done`}</strong>{/if}{#if week.next && !asked} · {t`this week's lifting is done, so this is the week ahead`}{/if}
 				</p>
 			{/if}
 		</div>
 	<div class="toolbar">
-		{#if writes.length && week.problems.length === 0 && !inHevy}<a class="button primary only-narrow" href="#send">{t`Review and send`}</a>{/if}
+		{#if writes.length && week.problems.length === 0 && (changed || !inHevy)}<a class="button primary only-narrow" href="#send">{changed ? t`Update in Hevy` : t`Review and send`}</a>{/if}
 		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>{t`Edit my week`}</button>
 		<form method="POST" action="/app/refresh">
 			{#if asked}<input type="hidden" name="week" value={asked} />{/if}
@@ -157,7 +160,16 @@
 			{empty === 0 ? t`The rest stays as you planned it.` : empty === 1 ? t`1 lifting day has no routine yet.` : t`${empty} lifting days have no routine yet.`}
 		{/if}
 	</p>
-	{#if data.fresh}<p class="banner" role="status">{t`Plan updated from Hevy just now.`}</p>{/if}
+	{#if data.fresh}
+		<p class="banner" role="status">
+			{#if data.found}
+				{t`Updated just now`} · {data.found.added === 0 ? t`No new workouts` : data.found.added === 1 ? t`1 new workout` : t`${data.found.added} new workouts`}{#if data.found.gone}
+					· {data.found.gone === 1 ? t`1 workout is no longer in Hevy and was taken out` : t`${data.found.gone} workouts are no longer in Hevy and were taken out`}{/if}
+			{:else}
+				{t`Plan updated from Hevy just now.`}
+			{/if}
+		</p>
+	{/if}
 	{#if data.teamAdded}<p class="banner" role="status"><strong>{t`Your team's fixtures are in your week.`}</strong> {t`Check your lifting days under "Edit my week" if this is your first plan.`}</p>{/if}
 	{#if week.load.lighterOn}
 		<p class="banner">
@@ -176,7 +188,7 @@
 			{#if sends.length && week.problems.length === 0}
 				<form method="POST" action="?/send" class="send" id="send">
 					<input type="hidden" name="week" value={week.next ? 'next' : 'this'} />
-					<p><strong>{writes.length === 0 ? t`Your Hevy account is full` : inHevy ? t`Already in Hevy. Changed something? Send again.` : updating ? t`Update your week in Hevy` : t`Send your week to Hevy`}</strong></p>
+					<p><strong>{writes.length === 0 ? t`Your Hevy account is full` : current ? t`Up to date in Hevy ✓` : changed ? t`Your plan changed` : inHevy ? t`Already in Hevy. Changed something? Send again.` : updating ? t`Update your week in Hevy` : t`Send your week to Hevy`}</strong></p>
 					{#if week.limited}
 						<p>
 							{writes.length ? t`Hevy's free plan holds four routines, so only changed sessions are copied.` : t`Hevy's free plan holds four routines, so nothing can be copied.`}
@@ -195,17 +207,26 @@
 							</li>
 						{/each}
 					</ul>
-					{#if kept.length && writes.length}
+					{#if current}
+						<p>{t`Train from the "Matchweek" folder in Hevy. Your own routines are never changed.`}</p>
+					{:else if kept.length && writes.length}
 						<p>{updating ? t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy, replacing the copies already there: train those from that folder, and the others from your own routines. Your own routines are never changed.` : t`The sessions with a new name above are copied into a "Matchweek" folder in Hevy: train those from that folder, and the others from your own routines. Your own routines are never changed.`}</p>
 					{:else if writes.length}
 						<p>{updating ? t`Copies your week into a "Matchweek" folder in Hevy, replacing the copies already there. Train from that folder. Your own routines are never changed.` : t`Copies your week into a "Matchweek" folder in Hevy. Train from that folder. Your own routines are never changed.`}</p>
 					{/if}
 					{#if writes.some((w) => /\bMD\b/.test(w.newTitle))}<p class="muted">{t`MD is match day: MD-2 is two days before it, MD+1 the day after.`}</p>{/if}
-			{#if inHevy}<p class="muted">{t`To change an exercise, edit your own routine and send again.`}</p>{/if}
+			{#if inHevy && !changed}<p class="muted">{t`To change an exercise, edit your own routine and send again.`}</p>{/if}
 					{#if week.leftover}<p class="muted">{week.leftover === 1 ? t`One copy from an earlier week will be marked "Old".` : t`${week.leftover} copies from an earlier week will be marked "Old".`}</p>{/if}
 					{#if week.mayNotFit}<p class="muted">{t`On Hevy's free plan (four routines in all) there may be room for the changed sessions only; the others you do from your own routines.`}</p>{/if}
 					{#if writes.length}
-						<div class="actions"><button class={inHevy ? 'secondary' : 'primary'} type="submit">{inHevy ? t`Send again` : t`Confirm and send to Hevy`}</button></div>
+						{#if current}
+							<!-- Nothing to do; the copies may still have been deleted in Hevy since, so sending stays possible. -->
+							<p class="muted small"><button class="link" type="submit">{t`Send anyway`}</button></p>
+						{:else if changed}
+							<div class="actions"><button class="primary" type="submit">{t`Update in Hevy`}</button></div>
+						{:else}
+							<div class="actions"><button class={inHevy ? 'secondary' : 'primary'} type="submit">{inHevy ? t`Send again` : t`Confirm and send to Hevy`}</button></div>
+						{/if}
 					{/if}
 				</form>
 			{/if}

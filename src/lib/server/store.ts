@@ -350,6 +350,16 @@ export class Store {
 		this.db.prepare('UPDATE users SET routine_limited = ? WHERE id = ?').run(limited ? 1 : 0, userId);
 	}
 
+	/** The fingerprint of the week last written to Hevy, if one was. */
+	getSent(userId: number): string | undefined {
+		const row = this.db.prepare('SELECT sent_digest FROM users WHERE id = ?').get(userId) as { sent_digest: string | null } | undefined;
+		return row?.sent_digest ?? undefined;
+	}
+
+	setSent(userId: number, digest: string): void {
+		this.db.prepare('UPDATE users SET sent_digest = ? WHERE id = ?').run(digest, userId);
+	}
+
 	listCopies(userId: number): { routineId: string; sourceId: string }[] {
 		const rows = this.db.prepare('SELECT routine_id, source_id FROM copies WHERE user_id = ?').all(userId) as { routine_id: string; source_id: string }[];
 		return rows.map((r) => ({ routineId: r.routine_id, sourceId: r.source_id }));

@@ -30,6 +30,8 @@
 
 	/** A day needs a card of its own only when something about its session is worth reading. */
 	const open = (day: Week['days'][number]) => Boolean(day.free || (day.lift && (badgeOf(day.lift).tone !== 'ok' || day.lift.notes.length > 0)));
+	/** A session already logged in Hevy; the day is named only when it was not the planned one. */
+	const doneText = (done: { weekday: number; otherDay: boolean }) => (done.otherDay ? t`Done ✓ on ${dayLong(done.weekday)}` : t`Done ✓`);
 	const briefWord = (sport: Sport) => competitionWord(profileOf({ sport }).competition);
 	const briefs = $derived(week.sports.slice(0, 3).map((s) => briefFor(s as Sport)));
 	/** How strong the evidence behind a card's change is, in a word or two. */
@@ -75,6 +77,7 @@
 							</span>
 							<span class={['badge2', badge.tone]}>{badge.text}</span>
 						</div>
+						{#if lift.done}<p class="done-line"><span class="badge2 ok done">{doneText(lift.done)}</span></p>{/if}
 						{#each lift.short as sentence, i (i)}<p class="why-line">{sentence}</p>{/each}
 						{#if lift.stillTooClose && lift.notes[0]}<p class="why-line">{t`Still: ${lift.notes[0].headline}.`}</p>{/if}
 						{#if lift.moved?.rule || lift.moved?.detail || lift.trimmed || lift.notes.length}
@@ -118,7 +121,7 @@
 						{#each sport as e (e.id)}<span class="row-item sport"><Glyph name={e.sport} /><span class="what">{e.label}</span><span class="when">{clock(e.minute)}</span></span>{/each}
 						{#if rest}<span class="muted">{t`Rest`}</span>{/if}
 					</span>
-					{#if lift && badge}<span class={['badge2', badge.tone]}>{badge.text}</span>{/if}
+					{#if lift?.done}<span class="badge2 ok done">{doneText(lift.done)}</span>{:else if lift && badge}<span class={['badge2', badge.tone]}>{badge.text}</span>{/if}
 				</li>
 			{/if}
 		{/each}

@@ -26,7 +26,9 @@ function freshUser(name) {
 	for (let back = 0; back < 35; back++) {
 		const d = new Date(today.getTime() - back * DAY);
 		const dow = d.getUTCDay();
-		if (![2, 3, 4].includes(dow) || d.getTime() > Date.now()) continue;
+		// Nothing in the current week: a test that wants a workout there adds it itself.
+		const monday = new Date(today.getTime() - ((today.getUTCDay() + 6) % 7) * DAY); monday.setUTCHours(0, 0, 0, 0);
+		if (![2, 3, 4].includes(dow) || d.getTime() >= monday.getTime()) continue;
 		const r = routines[dow === 2 ? 0 : dow === 3 ? 2 : 1];
 		workouts.push({ id: `${name}-w${back}`, title: r.title, routine_id: r.id, start_time: d.toISOString(), end_time: new Date(d.getTime() + HOUR).toISOString(), exercises: r.exercises });
 	}
@@ -64,6 +66,19 @@ createServer(async (req, res) => {
 	if (path === '/__control/user') { current = url.searchParams.get('name') ?? 'alice'; return send(res, 200, { ok: true }); }
 	if (path === '/__control/writes') return send(res, 200, writes);
 	if (path === '/__control/routines') return send(res, 200, users[url.searchParams.get('name') ?? current]?.routines ?? []);
+	// A workout logged a moment ago from the given routine, and its removal: what the Hevy app would do.
+	if (path === '/__control/workout') {
+		const u = users[url.searchParams.get('name')];
+		const r = u.routines.find((x) => x.id === url.searchParams.get('routine'));
+		const start = new Date(Date.now() - 1000);
+		u.workouts.unshift({ id: url.searchParams.get('id'), title: r.title, routine_id: r.id, start_time: start.toISOString(), end_time: new Date(start.getTime() + 500).toISOString(), exercises: r.exercises });
+		return send(res, 200, { ok: true });
+	}
+	if (path === '/__control/unworkout') {
+		const u = users[url.searchParams.get('name')];
+		u.workouts = u.workouts.filter((w) => w.id !== url.searchParams.get('id'));
+		return send(res, 200, { ok: true });
+	}
 	if (path === '/__control/revoke') { tokens.clear(); return send(res, 200, { ok: true }); }
 	if (path === '/__control/failwrites') { failWrites = true; return send(res, 200, { ok: true }); }
 	if (path === '/__control/free') { freeUsers.add(url.searchParams.get('name')); return send(res, 200, { ok: true }); }

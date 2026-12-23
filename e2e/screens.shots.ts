@@ -52,6 +52,13 @@ for (const [device, viewport] of Object.entries(SIZES)) {
 			await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
 			await expect(page.getByText('Sent to Hevy')).toBeVisible();
 			await shot(page, `${tag}-13-week-sent-top`, false);
+			// One session done from the copy, then a refresh: done marks and an up-to-date send box.
+			const made: { id: string; title: string; folder_id: number | null }[] = await control(`routines?name=shots${device}`);
+			await control(`workout?name=shots${device}&id=shot1&routine=${encodeURIComponent(made.find((r) => r.folder_id === 1 && r.title.includes('Push'))!.id)}`);
+			await page.goto('/app?week=this');
+			await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
+			await expect(page.getByText('Updated just now')).toBeVisible();
+			await shot(page, `${tag}-15-week-done`);
 			await page.locator('details.account-panel > summary').click();
 			await page.getByRole('button', { name: 'Disconnect & delete my data' }).click();
 			await page.getByRole('alertdialog').scrollIntoViewIfNeeded();

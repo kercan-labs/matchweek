@@ -18,16 +18,16 @@
 	const also = SPORTS.filter((s) => s !== 'other' && !(SHOWCASE as readonly string[]).includes(s));
 </script>
 
-<svelte:head><title>{t`Matchweek: for footballers who lift`}</title></svelte:head>
+<svelte:head><title>{t`Matchweek: for athletes who lift`}</title></svelte:head>
 
 {#if data.deleted}<p class="banner" role="status">{t`Your data has been deleted and you are disconnected here. To remove the connection on Hevy's side too, open Hevy → Settings → Apps and AI plugins.`}</p>{/if}
 {#if data.message}<p class="banner warn" role="status">{data.message}</p>{/if}
 
 <section class="hero">
 	<div>
-		<p class="eyebrow">{t`Built for footballers who lift`}</p>
+		<p class="eyebrow">{t`For athletes who lift`}</p>
 		<h1>{t`Lift around your matches,`} <em>{t`not into them.`}</em></h1>
-		<p class="lead">{t`Two practices and a Sunday match? Matchweek keeps your own Hevy routines and moves or lightens only the gym sessions that clash with them, and shows why.`}</p>
+		<p class="lead">{t`A match, a race or a tournament this week? Matchweek keeps your own Hevy routines and moves or lightens only the gym sessions that clash with it, and shows why.`}</p>
 		<div class="actions">
 			{#if data.connected}
 				<a class="button primary big" href="/app">{t`Open your week`}</a>

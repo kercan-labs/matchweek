@@ -192,13 +192,16 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 	// Regenerating re-reads Hevy; the copies are not planned as routines of their own.
 	await page.goto('/app');
 	await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
-	await expect(page.getByText('Plan updated from Hevy just now.')).toBeVisible();
+	await expect(page.getByText('Updated just now')).toBeVisible();
+	await expect(page.getByText('No new workouts')).toBeVisible();
 	await expect(dayCard(page, 'Wednesday').getByText('lighter', { exact: true })).toBeVisible();
 	await expect(dayCard(page, 'Friday').getByText('Rest')).toBeVisible();
 
 	// Sending again updates those three copies in place: no new routine, no duplicate.
-	await expect(page.getByText('Already in Hevy. Changed something? Send again.')).toBeVisible();
-	await page.getByRole('button', { name: 'Send again' }).click();
+	// The page sees for itself that Hevy holds this plan: no send button, only a small way to send anyway.
+	await expect(page.getByText('Up to date in Hevy ✓')).toBeVisible();
+	await expect(page.getByRole('button', { name: /Confirm and send|Update in Hevy|Send again/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Send anyway' }).click();
 	await expect(page.getByText('3 updated, no duplicates')).toBeVisible();
 	writes = await control('writes');
 	expect(writes.slice(4).map((w) => w.method)).toEqual(['PUT', 'PUT', 'PUT']);
@@ -271,7 +274,8 @@ test('a free Hevy account: what fits is copied, the rest is left to the original
 	await page.goto('/app');
 	await expect(page.getByText('Tuesday: use your own routine "Push" (unchanged)')).toBeVisible();
 	await expect(page.getByText('Thursday: use your own routine "Pull" (unchanged)')).toBeVisible();
-	await page.getByRole('button', { name: 'Send again' }).click();
+	await expect(page.getByText('Up to date in Hevy ✓')).toBeVisible();
+	await page.getByRole('button', { name: 'Send anyway' }).click();
 	await expect(page.getByText('1 updated, no duplicates')).toBeVisible();
 	const writes: { method: string; path: string }[] = await control('writes');
 	expect(writes.filter((w) => w.method === 'PUT')).toHaveLength(1);
@@ -491,7 +495,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	// The browser's language decides, with no link pressed.
 	await page.goto('/');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
-	await expect(page.getByText('Hecho para futbolistas que hacen pesas')).toBeVisible();
+	await expect(page.getByText('Para deportistas que hacen pesas', { exact: true })).toBeVisible();
 	await expect(page.getByRole('link', { name: 'Probar la demo' })).toBeVisible();
 
 	// The demo week reads in Spanish, with the words a player in Spain uses.
@@ -556,16 +560,20 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	// Sending again finds the Spanish-named copies and updates them: no duplicates.
 	await page.goto('/app');
 	await page.getByRole('button', { name: 'Actualizar desde Hevy' }).click();
-	await expect(page.getByText('Plan recién actualizado desde Hevy.')).toBeVisible();
+	await expect(page.getByText('Actualizado ahora mismo')).toBeVisible();
+	await expect(page.getByText('Ningún entrenamiento nuevo')).toBeVisible();
 	await expect(dayCard(page, 'Viernes').getByText('Descanso')).toBeVisible();
-	await page.getByRole('button', { name: 'Volver a enviar' }).click();
+	await expect(page.getByText('Al día en Hevy ✓')).toBeVisible();
+	await page.getByRole('button', { name: 'Enviar de todos modos' }).click();
 	await expect(page.getByText('3 actualizadas, sin duplicados')).toBeVisible();
 	expect(((await control('routines')) as { folder_id: number | null }[]).filter((r) => r.folder_id === 1)).toHaveLength(3);
 
 	// Switching to English afterwards renames the same copies instead of adding new ones.
 	await page.getByRole('link', { name: 'English' }).click();
 	await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
-	await page.getByRole('button', { name: /Send again|Confirm and send to Hevy/ }).click();
+	// The names are in another language now, so what Hevy holds is out of date.
+	await expect(page.getByText('Your plan changed')).toBeVisible();
+	await page.getByRole('button', { name: 'Update in Hevy' }).click();
 	await expect(page.getByText(/Sent to Hevy/)).toBeVisible();
 	const after: { title: string; folder_id: number | null }[] = await control('routines');
 	expect(after.filter((r) => r.folder_id === 1).map((r) => r.title).sort()).toEqual(['Thu · MD · Pull', 'Tue · MD · Push', 'Wed · MD+1 / MD-1 · Legs (lighter)']);
@@ -609,6 +617,78 @@ test('a footballer accepts the usual week and reaches the plan in five taps or f
 	await expect(rows.nth(3).getByLabel('Type')).toHaveValue('practice');
 	await expect(rows.nth(3).getByLabel('Sport')).toHaveValue('football');
 	await expect(rows.nth(3).getByLabel('Day')).toHaveValue('0');
+});
+
+test('the send box follows the plan: first send, up to date, changed, updated', async ({ page }) => {
+	await connectAs(page, 'dana');
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30');
+	await generate(page);
+	await expect(page.getByText('Send your week to Hevy')).toBeVisible();
+	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(page.getByText('Sent to Hevy')).toBeVisible();
+	await page.goto('/app');
+	await expect(page.getByText('Up to date in Hevy ✓')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Update in Hevy' })).toHaveCount(0);
+
+	// The match goes: the leg day is no longer lighter, so what Hevy holds is out of date.
+	await page.getByRole('button', { name: 'Edit my week' }).click();
+	await page.locator('fieldset.row-card').first().getByRole('button', { name: 'Remove' }).click();
+	await page.getByRole('button', { name: 'Next: lifting days' }).click();
+	await page.getByRole('button', { name: 'Next: your week' }).click();
+	await page.getByRole('button', { name: 'Generate my week' }).click();
+	await expect(page.getByText('Your plan changed')).toBeVisible();
+	await expect(page.getByText('Up to date in Hevy ✓')).toHaveCount(0);
+	await page.locator('#send').getByRole('button', { name: 'Update in Hevy' }).click();
+	await expect(page.getByText('3 updated, no duplicates')).toBeVisible();
+	await page.goto('/app');
+	await expect(page.getByText('Up to date in Hevy ✓')).toBeVisible();
+
+	// The copies deleted in Hevy: after a refresh it is a first send again.
+	const writes: { method: string }[] = await control('writes');
+	expect(writes.filter((w) => w.method === 'POST')).toHaveLength(4);
+});
+
+test('workouts done this week are marked by routine, whatever the day, and a refresh says what it found', async ({ page }) => {
+	await connectAs(page, 'emre');
+	await addEvent(page, 'Volleyball', 'Thursday', '21:30');
+	await generate(page);
+	await page.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(page.getByText('Sent to Hevy')).toBeVisible();
+	await page.goto('/app?week=this');
+	await expect(page.getByText(/of 3 done/)).toHaveCount(0);
+	const refresh = async () => {
+		await page.getByRole('button', { name: 'Refresh from Hevy' }).click();
+		await expect(page.getByText('Updated just now')).toBeVisible();
+	};
+	await refresh();
+	await expect(page.getByText('No new workouts')).toBeVisible();
+
+	// Done from the copy in the Matchweek folder. Push is planned for Tuesday; the workout is logged now.
+	const today = new Date().toLocaleDateString('en-GB', { weekday: 'long', timeZone: 'Europe/Istanbul' });
+	const doneOn = (planned: string) => (today === planned ? 'Done ✓' : `Done ✓ on ${today}`);
+	const routines: { id: string; title: string; folder_id: number | null }[] = await control('routines?name=emre');
+	const copy = routines.find((r) => r.folder_id === 1 && r.title.includes('Push'))!;
+	await control(`workout?name=emre&id=x1&routine=${encodeURIComponent(copy.id)}`);
+	await refresh();
+	await expect(page.getByText('1 new workout', { exact: false })).toBeVisible();
+	await expect(page.getByText('1 of 3 done')).toBeVisible();
+	await expect(dayCard(page, 'Tuesday').getByText(doneOn('Tuesday'), { exact: true })).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText(/Done/)).toHaveCount(0);
+
+	// Done from her own routine, not the copy: the same session all the same.
+	await control('workout?name=emre&id=x2&routine=emre-pull');
+	await refresh();
+	await expect(page.getByText('1 new workout', { exact: false })).toBeVisible();
+	await expect(page.getByText('2 of 3 done')).toBeVisible();
+	await expect(dayCard(page, 'Thursday').getByText(doneOn('Thursday'), { exact: true })).toBeVisible();
+
+	// Deleted in Hevy afterwards: gone from the plan after a refresh, and the page says so.
+	await control('unworkout?name=emre&id=x1');
+	await refresh();
+	await expect(page.getByText('No new workouts')).toBeVisible();
+	await expect(page.getByText('1 workout is no longer in Hevy and was taken out')).toBeVisible();
+	await expect(page.getByText('1 of 3 done')).toBeVisible();
+	await expect(dayCard(page, 'Tuesday').getByText(/Done/)).toHaveCount(0);
 });
 
 test('the sport tiles on the first page open that sport\'s sample week', async ({ page }) => {
