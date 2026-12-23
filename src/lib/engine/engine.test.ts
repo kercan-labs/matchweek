@@ -140,13 +140,27 @@ describe('single session', () => {
 	});
 
 	it('uses the 48 h window for a normal leg session and 72 h for a high-volume one', () => {
-		const match: SportEvent[] = [{ id: 'm', sport: 'padel', kind: 'match', weekday: 5, startMinute: at(18) }];
+		const match: SportEvent[] = [{ id: 'm', sport: 'football', kind: 'match', weekday: 5, startMinute: at(18) }];
 		const wed: LiftSlot = { id: 'w', weekday: 2, startMinute: at(18) }; // ends 71 h before
 		const hard = { ...legProfile, legSets: 6, legFailureSets: 0, lowerLoad: 'hard' as const };
-		expect(evaluateSession(wed, hard, match)).toEqual([]);
+		expect(evaluateSession(wed, hard, match).filter((f) => f.rule === 'R1')).toEqual([]);
 		expect(evaluateSession(wed, legProfile, match)).toContainEqual(
 			expect.objectContaining({ rule: 'R1', hours: 71, windowHours: 72 })
 		);
+	});
+
+	it('keeps the third day for sports that load the legs or the jump heavily: padel, cycling and grappling get two', () => {
+		const wed: LiftSlot = { id: 'w', weekday: 2, startMinute: at(18) }; // ends 71 h before
+		const thu: LiftSlot = { id: 't', weekday: 3, startMinute: at(18) }; // ends 47 h before
+		for (const sport of ['padel', 'cycling', 'grappling'] as const) {
+			const match: SportEvent[] = [{ id: 'm', sport, kind: 'match', weekday: 5, startMinute: at(18) }];
+			expect(evaluateSession(wed, legProfile, match).filter((f) => f.rule === 'R1')).toEqual([]);
+			expect(evaluateSession(thu, legProfile, match)).toContainEqual(expect.objectContaining({ rule: 'R1', hours: 47, windowHours: 48 }));
+		}
+		for (const sport of ['football', 'basketball', 'volleyball', 'handball', 'tennis', 'running'] as const) {
+			const match: SportEvent[] = [{ id: 'm', sport, kind: 'match', weekday: 5, startMinute: at(18) }];
+			expect(evaluateSession(wed, legProfile, match)).toContainEqual(expect.objectContaining({ rule: 'R1', windowHours: 72 }));
+		}
 	});
 
 	it('applies sport-specific windows after a match', () => {

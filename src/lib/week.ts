@@ -2,9 +2,9 @@ import { parseDayPrefix, withDay } from './dayprefix';
 import { describeFinding, describeTrim, matchDayLabel, shortCause, type Described } from './describe';
 import { fitsPlace, profileRoutine } from './engine/classify';
 import { BASELINE_WEEKS, loadReport, sportWeek } from './load';
-import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf } from './engine/sports';
+import { eventLabel, hoursAfter, loadsLegs, noLegHoursAfter, profileOf, withDayLoad } from './engine/sports';
 import { dayGap, DEFAULT_LIFT_MINUTES, eventEnd } from './engine/time';
-import { applyTrims, evaluateSession } from './engine/evaluate';
+import { applyTrims, evaluateSession, trimsFor } from './engine/evaluate';
 import { fitsInFull, MAX_PLANNED, planWeek, worstFinding } from './engine/plan';
 import type { SportEvent } from './engine/types';
 import type { LiftSlot, LowerLoad, Needs, Place, PlannedRoutine, RoutineInput, RuleId, TrimAction, Weekday } from './engine/types';
@@ -115,6 +115,8 @@ export interface Week {
 	until: number;
 	/** Injury-prevention work the sport's evidence supports and the week lacks. Suggestions only: never added. */
 	prevention: { short: string; text: string; rule: RuleId }[];
+	/** Where a full leg session would fit this week, as a sentence; absent when the week has no competition or no leg routine. */
+	legRoom?: string;
 	/** Checks the finished plan failed. Always empty; anything here blocks sending. */
 	problems: string[];
 	load: LoadView;
@@ -232,13 +234,13 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 	// One-off sessions get their weekday from their date. Those in the week shown are on the plan.
 	// Those shortly before or after it are not shown on a day, but the rules still see them: a race
 	// next Monday reaches back into this weekend, and a marathon last Sunday into most of this week.
-	const around = schedule.events.flatMap((e): SportEvent[] => {
+	const around = withDayLoad(schedule.events.flatMap((e): SportEvent[] => {
 		if (!e.date) return [e];
 		const index = Math.round((Date.parse(`${e.date}T00:00:00Z`) - Date.parse(`${thisWeek.dates[0]}T00:00:00Z`)) / DAY_MS);
 		const week = Math.floor(index / 7);
 		if (!Number.isFinite(index) || week < -REACH_BACK_WEEKS || week > 1) return [];
 		return [{ ...e, weekday: (((index % 7) + 7) % 7) as Weekday, ...(week === 0 ? {} : { week }) }];
-	});
+	}));
 	const events = around.filter((e) => !e.week);
 	// The competitions marked as the big one, with the instant each starts. One on a date may be next week.
 	const big = schedule.events.flatMap((e) => {
@@ -394,7 +396,8 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		}
 
 		let fitsInFullOn: LiftCard['fitsInFullOn'];
-		if (trimmed) {
+		// Only where a rule about this day cut it: a taper or a lighter week follows the session to any day.
+		if (trimmed && a.trims.length && !p.taper && !lighterOn) {
 			for (let step = 1; step < 7 && !fitsInFullOn; step++) {
 				const weekday = ((slot.weekday + step) % 7) as Weekday;
 				if (takenDays.has(weekday)) continue;
@@ -453,7 +456,14 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		const name = cleanTitle(p.routine.title);
 		if (!fitsPlace(p.planned.needs, slot.place, hasHomeDays)) problems.push(`${name} needs equipment that ${DAY_LONG[slot.weekday]} does not have.`);
 		const ownDay = p.planned.plannedDay !== undefined && [...slots.values()].some((s) => s.weekday === p.planned.plannedDay && fitsPlace(p.planned.needs, s.place, hasHomeDays));
-		if (ownDay && p.a.movedFrom !== undefined && !fitsInFull(slot, p.planned, around)) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]}, where a rule objects to it.`);
+		if (ownDay && p.a.movedFrom !== undefined) {
+			// A session leaves its day only for a day where, as it is sent, nothing objects; and if it was cut there, its own day would have cut more.
+			if (p.a.remaining.some((f) => f.severity !== 'note')) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]}, where a rule objects to it.`);
+			const home = [...slots.values()].find((s) => s.weekday === p.planned.plannedDay) as LiftSlot;
+			const there = evaluateSession(home, p.planned, around);
+			const cutThere = p.planned.totalSets - applyTrims(p.planned, trimsFor(p.planned, there, (after) => evaluateSession(home, after, around))).totalSets;
+			if (p.a.removedSets > 0 && p.a.removedSets >= cutThere) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]} and cut more than on its own day.`);
+		}
 		const result = trimExercises(p.routine.exercises, muscles, p.trims);
 		for (const c of result.changes) {
 			if (c.after > c.before) problems.push(`${name}: ${c.title} gained sets.`);
@@ -502,6 +512,14 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 	});
 
 	const anySlot = [...slots.values()][0];
+	// Said in the open: which days of this week take a full leg session at the usual hour, if any.
+	const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
+	const legRoom =
+		events.some((e) => e.kind === 'match') && included.some((r) => r.planned.lowerLoad === 'hard' || r.planned.lowerLoad === 'high') && anySlot
+			? plan.openLegDays.length
+				? `A full leg session fits this week on ${list(plan.openLegDays.map((d) => DAY_LONG[d]))}, at ${clock(anySlot.startMinute)}.`
+				: 'No day this week takes a full leg session without breaking a rule, so a leg day is kept short.'
+			: undefined;
 	return {
 		days,
 		range: now > 0 ? `${DAY_LONG[0].slice(0, 3)} ${shortDate(thisWeek.dates[0], thisWeek.dates[0].slice(0, 7) !== thisWeek.dates[6].slice(0, 7))} – ${DAY_LONG[6].slice(0, 3)} ${shortDate(thisWeek.dates[6])}` : '',
@@ -536,6 +554,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		}),
 		weekNotes: anySlot ? plan.weekFindings.map((f) => describeFinding(f, anySlot, around)) : [],
 		routines: read.map((r) => ({ id: r.routine.id, title: r.routine.title || 'Untitled routine', auto: r.auto, needs: r.needs })),
+		...(legRoom ? { legRoom } : {}),
 		problems,
 		load: {
 			weeks: report.weeks.map((w, i) => ({

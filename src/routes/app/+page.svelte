@@ -113,6 +113,7 @@
 		</div>
 	</div>
 	<div class="toolbar">
+		{#if writes.length && week.problems.length === 0 && !inHevy}<a class="button primary" href="#send">Send to Hevy</a>{/if}
 		<button type="button" class="secondary" onclick={() => { startStep = 1; editing = true; }}>Edit my week</button>
 		<form method="POST" action="/app/refresh">
 			{#if asked}<input type="hidden" name="week" value={asked} />{/if}
@@ -124,7 +125,7 @@
 	{#if form && 'error' in form && form.error}
 		<div class="banner warn" role="alert"><p><strong>Not sent to Hevy.</strong> {form.error}</p></div>
 	{:else if form && 'done' in form && form.done}
-		<div class="banner" role="status">
+		<div class="banner ok" role="status">
 			{#if form.sent.length}
 				<p><strong>{form.own.length ? `${form.sent.length} of ${form.sent.length + form.own.length} sessions sent to Hevy` : 'Sent to Hevy'}</strong>, in your "Matchweek" folder{form.updated ? ` (${form.updated} updated, no duplicates)` : ''}:</p>
 				<ul>{#each form.sent as title (title)}<li>{title}</li>{/each}</ul>
@@ -171,11 +172,11 @@
 	<PlanView {week} onfix={() => { startStep = 2; editing = true; }} />
 
 	{#if !week.load.lighterOn && !week.load.suggestLighter && week.lifts > 0}
-		<p><button type="button" class="link" onclick={() => void save({ ...schedule, lightUntil: week.until })}>Make this a lighter week (deload)</button></p>
+		<p><button type="button" class="secondary" onclick={() => void save({ ...schedule, lightUntil: week.until })}>Make this a lighter week (deload)</button></p>
 	{/if}
 
 	{#if sends.length && week.problems.length === 0}
-		<form method="POST" action="?/send" class="send">
+		<form method="POST" action="?/send" class="send" id="send">
 			<input type="hidden" name="week" value={week.next ? 'next' : 'this'} />
 			<p><strong>{writes.length === 0 ? 'Your Hevy account is full' : inHevy ? 'Already in Hevy. Changed something? Send again.' : updating ? 'Update your week in Hevy' : 'Send your week to Hevy'}</strong></p>
 			{#if week.limited}

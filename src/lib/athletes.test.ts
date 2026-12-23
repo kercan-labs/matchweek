@@ -45,7 +45,8 @@ describe('a swimmer with a meet on Saturday morning', () => {
 });
 
 describe('a grappler on competition morning', () => {
-	const w = demo('grappler');
+	// The demo's grappler does not lift on competition day; this one does, on the Tuesday-to-Saturday week.
+	const w = build(withEvents(DEMO_ATHLETES.find((a) => a.id === 'grappler')!.schedule.events));
 
 	it('gives up the pulling and curling first, not the pressing', () => {
 		const changed = card(w, 'Arms + Core').trimmed!.changes.map((c) => c.title);
@@ -91,5 +92,35 @@ describe('an easy practice', () => {
 	it('changes nothing', () => {
 		const w = build(withEvents([{ id: 'p', sport: 'swimming', kind: 'practice', weekday: 1, startMinute: 19 * 60, easy: true }]));
 		expect(w.changes).toBe(0);
+	});
+});
+
+describe('the demo athletes, each on their own week', () => {
+	it('puts nobody in the gym on the morning of their competition, except where the week is the point', () => {
+		for (const id of ['footballer', 'padel', 'handball', 'grappler']) {
+			const w = demo(id);
+			for (const d of w.days) if (d.events.some((e) => e.match) && id !== 'padel') expect(d.lift, `${id} ${d.name}`).toBeUndefined();
+			expect(w.problems).toEqual([]);
+			expect(w.unplaced).toEqual([]);
+		}
+	});
+
+	it('shows a footballer, a padel player and a cyclist among the first four', () => {
+		expect(DEMO_ATHLETES.slice(0, 4).map((a) => a.id)).toEqual(['two-matches', 'footballer', 'padel', 'cyclist']);
+	});
+
+	it('plans the padel tournament day as one long day: the legs get two days, not one', () => {
+		const w = demo('padel');
+		// The low-key league night is planned for like a practice, and still costs the legs the next morning.
+		expect(card(w, 'Legs').short.join(' ')).toMatch(/padel match ended 9 h earlier/);
+		expect(w.days[5].events).toHaveLength(2);
+		expect(w.legRoom).toMatch(/A full leg session fits this week on Thursday/);
+	});
+
+	it('says where a full leg session fits, and on a cut-down card where it would fit in full', () => {
+		expect(demo('two-matches').legRoom).toBe('A full leg session fits this week on Saturday, at 07:00.');
+		expect(demo('after-marathon').legRoom).toBeUndefined();
+		// A taper follows the session to any day, so no other day is offered for it.
+		for (const d of demo('runner').days) if (d.lift?.short.some((s) => s.includes('taper'))) expect(d.lift.fitsInFullOn).toBeUndefined();
 	});
 });

@@ -56,7 +56,7 @@
 		<a class="button primary" href="/auth/login" data-sveltekit-reload rel="nofollow">Connect Hevy to plan your own week</a>
 	</div>
 	<p>
-		<button type="button" class="link" onclick={() => (schedule = { ...schedule, lightUntil: week.load.lighterOn ? 0 : week.until })}>
+		<button type="button" class="secondary" onclick={() => (schedule = { ...schedule, lightUntil: week.load.lighterOn ? 0 : week.until })}>
 			{week.load.lighterOn ? 'Back to the normal week' : 'Make this a lighter week (deload)'}
 		</button>
 	</p>

@@ -1,18 +1,22 @@
 <script lang="ts">
 	import type { DayView } from '../week';
 	import Dumbbell from './Dumbbell.svelte';
-	import { badgeOf, SPORT_ICON } from './icons';
+	import Glyph from './Glyph.svelte';
+	import { badgeOf, plainDay } from './icons';
 
 	let { days, link = true }: { days: DayView[]; /** Each day links to its card below. */ link?: boolean } = $props();
 
-	/** "MD-1 volleyball" is "MD-1" here: the cell is narrow, and the card below says which sport. */
-	const tags = (d: DayView) => [...new Set(d.labels.map((l) => l.split(' ')[0]))].slice(0, 2);
+	/** One word under a competition day: the cell is narrow, and the card below says the rest. */
+	const tag = (d: DayView) => {
+		const e = d.events.find((x) => x.match);
+		return e ? (e.dayWord === 'MD' ? 'match' : e.dayWord.split(' ')[0]) : '';
+	};
 
 	/** The whole cell in words, for a screen reader: the pictures in it are decoration. */
 	const say = (d: DayView) =>
 		[
 			d.name,
-			d.labels.join(' and '),
+			d.labels.map(plainDay).join(' and '),
 			d.lift ? `${d.lift.title}, ${badgeOf(d.lift).text}` : d.free ? 'lifting day with no routine' : '',
 			...d.events.map((e) => e.label)
 		]
@@ -24,10 +28,10 @@
 	<span class="s-day" aria-hidden="true">{d.name.slice(0, 3)}</span>
 	<span class="s-marks" aria-hidden="true">
 		{#if d.lift}<span class={['s-lift', badgeOf(d.lift).tone]}><Dumbbell /></span>{:else if d.free}<span class="s-lift free"><Dumbbell /></span>{/if}
-		{#each d.events as e (e.id)}<span>{SPORT_ICON[e.sport] ?? SPORT_ICON.other}</span>{/each}
+		{#each d.events as e (e.id)}<span class="s-sport"><Glyph name={e.sport} /></span>{/each}
 		{#if !d.lift && !d.free && d.events.length === 0}<span class="s-rest">–</span>{/if}
 	</span>
-	<span class="s-md" aria-hidden="true">{#each tags(d) as t (t)}<span>{t}</span>{/each}</span>
+	<span class="s-md" aria-hidden="true">{tag(d)}</span>
 {/snippet}
 
 <nav class="strip" aria-label="The week at a glance">

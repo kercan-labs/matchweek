@@ -162,7 +162,7 @@ export const RULES = {
 		]
 	},
 	"R14": {
-		"text": "Volleyball / basketball: count court jumping as load. What the app applies: in a week with a volleyball or basketball match or practice, jump and plyometric sets in the gym are left out, and leg work is kept to controlled strength exercises. The app does not know whether the week has more court sessions than usual, so it applies this in every such week; that is the cautious reading, not something the studies tested.",
+		"text": "Volleyball / basketball: count court jumping as load. What the app applies: jump and plyometric sets in the gym are left out in the 48 h before a volleyball or basketball match, and in any week with three or more court sessions that are not marked easy. In a lighter court week they stay, with a note on the card. Both lines (48 h, three sessions) are app defaults: the studies link total jump exposure to jumper's knee, and none tests where a gym jump set stops being harmless.",
 		"sports": "Volleyball, basketball",
 		"strength": "Moderate that jump/match exposure is a risk factor for jumper's knee; Limited that trimming gym jumps helps",
 		"caveat": "Elite 16–18-year-old volleyball players; elite adults for prevalence. Recreational jump counts are far lower.",

@@ -1,7 +1,8 @@
 <script lang="ts">
 	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, DEMO_ROUTINES, DEMO_SESSIONS } from '#lib/demo.ts';
 	import { clock, SPORT_LABEL, SPORTS } from '#lib/schedule.ts';
-	import { badgeOf, SPORT_ICON } from '#lib/ui/icons.ts';
+	import Glyph from '#lib/ui/Glyph.svelte';
+	import { badgeOf } from '#lib/ui/icons.ts';
 	import WeekStrip from '#lib/ui/WeekStrip.svelte';
 	import { buildWeek } from '#lib/week.ts';
 	import type { PageProps } from './$types';
@@ -21,7 +22,7 @@
 <section class="hero">
 	<div>
 		<h1>Lift around your matches, <em>not into them.</em></h1>
-		<p class="lead">Matchweek fits your own Hevy routines around match day: it lightens or moves only what clashes, and shows the evidence, and its limits, behind every call.</p>
+		<p class="lead">Keeps your own Hevy routines. Lightens or moves only the sessions that clash with a match, and shows why.</p>
 		<div class="actions">
 			{#if data.connected}
 				<a class="button primary big" href="/app">Open your week</a>
@@ -30,7 +31,7 @@
 			{/if}
 			<a class="button secondary big" href="/demo">Try the demo</a>
 		</div>
-		<p class="keep"><strong>Keep Hevy and keep your own routines:</strong> no new app, no new programme, no subscription. The demo needs no sign-in.</p>
+		<p class="keep"><strong>Keep Hevy and keep your own routines:</strong> no new app, no new programme, no subscription.</p>
 	</div>
 
 	<div class="preview">
@@ -38,11 +39,11 @@
 		<WeekStrip days={sample.days} link={false} />
 		<ul class="mini">
 			{#each shown as day (day.weekday)}
-				<li class={[day.events.some((e) => e.match) && 'match']}>
+				<li class={[day.events.some((e) => e.match) && 'match', day.lift && badgeOf(day.lift).tone !== 'ok' && 'changed']}>
 					<span class="mini-day">{day.name.slice(0, 3)}</span>
 					<span class="mini-body">
 						{#if day.lift}<span class="mini-title">{day.lift.title}</span>{/if}
-						{#each day.events as e (e.id)}<span class="mini-sport"><span aria-hidden="true">{SPORT_ICON[e.sport]}</span> {e.label} · {clock(e.minute)}</span>{/each}
+						{#each day.events as e (e.id)}<span class="mini-sport"><Glyph name={e.sport} />{e.label.split(' / ')[0].replace(/ match$/, '')} · {clock(e.minute)}</span>{/each}
 						{#if day.lift?.short[0]}<span class="mini-why">{day.lift.short[0]}</span>{/if}
 					</span>
 					{#if day.lift}<span class={['badge2', badgeOf(day.lift).tone]}>{badgeOf(day.lift).text}</span>{/if}
@@ -64,20 +65,16 @@
 <section class="band" aria-labelledby="who">
 	<h2 id="who">For people who lift and play</h2>
 	<ul class="sports">
-		{#each sports as s (s)}<li><span aria-hidden="true">{SPORT_ICON[s]}</span>{SPORT_LABEL[s].split(' (')[0]}</li>{/each}
-		<li><span aria-hidden="true">{SPORT_ICON.other}</span>or your own sport</li>
+		{#each sports as s (s)}<li><Glyph name={s} />{SPORT_LABEL[s].split(' (')[0]}</li>{/each}
+		<li><Glyph name="other" />or your own sport</li>
 	</ul>
 </section>
 
 <section class="band" aria-labelledby="promise">
 	<h2 id="promise">What it will not do</h2>
 	<ul class="promise">
-		<li><span class="tile" aria-hidden="true">🔒</span><span><strong>Never edits your routines</strong><span class="muted">The week is saved as copies in a "Matchweek" folder, only when you confirm.</span></span></li>
-		<li><span class="tile" aria-hidden="true">📖</span><span><strong>No AI, no risk scores</strong><span class="muted">Written rules you can read, each with its sources and its limits.</span></span></li>
-		<li><span class="tile" aria-hidden="true">🗑️</span><span><strong>Nothing kept against your will</strong><span class="muted">No analytics, no advertising. Delete everything from your account page.</span></span></li>
+		<li><span class="tile"><Glyph name="lock" /></span><span><strong>Never edits your routines</strong><span class="muted">The week is saved as copies in a "Matchweek" folder, only when you confirm.</span></span></li>
+		<li><span class="tile"><Glyph name="book" /></span><span><strong>No AI, no risk scores</strong><span class="muted">Written rules you can read, each with its sources and its limits.</span></span></li>
+		<li><span class="tile"><Glyph name="trash" /></span><span><strong>Nothing kept against your will</strong><span class="muted">No analytics, no advertising. Delete everything from your account page.</span></span></li>
 	</ul>
-	<div class="more">
-		<a class="button secondary" href="/how-it-works">How it works</a>
-		<a class="button secondary" href="/evidence">Evidence and limits</a>
-	</div>
 </section>

@@ -42,6 +42,17 @@ export interface SportEvent {
 	doubles?: boolean;
 	/** A cycling race with repeated all-out efforts (criterium, track, mountain bike): the legs get two days, not one. */
 	sprint?: boolean;
+	/**
+	 * A competition the athlete trains through (a league night, a training race). Lifting before it
+	 * is planned as before a hard practice; what it costs afterwards counts in full.
+	 */
+	through?: boolean;
+	/** Volleyball only: a setter or a libero loads the shoulder less than a hitter. Absent means hitter. */
+	role?: 'setter' | 'libero';
+	/** Set by the planner, never stored: minutes of the same sport's competitions on this day, when there is more than one. */
+	dayMinutes?: number;
+	/** Set by the planner, never stored: extra hours after this competition, because another one ended shortly before it. */
+	extraAfter?: number;
 	/** "Other sport" only: what the athlete calls it, used in the plan's wording. */
 	name?: string;
 	/** A running race: its distance. Sets the usual length and how long the legs get afterwards. */

@@ -53,9 +53,10 @@ export function worstFinding(findings: readonly Finding[]): Finding | undefined 
  * 3. moving a session off the day its owner planned it for.
  *
  * The owner's week is kept wherever it can be. A session only leaves its day for a day
- * where it fits as written (no rule broken, no caution) and where its equipment is; if
- * there is no such day it stays and is cut down. A move costs more than taking a few sets
- * off, so a small cut keeps the session on its day and only a big one moves it.
+ * where its equipment is and where it either fits as written, or needs a smaller cut than
+ * on its own day and ends up breaking no rule and drawing no caution. If there is no such
+ * day it stays and is cut down. A move costs more than taking a few sets off, so a small
+ * cut keeps the session on its day and only a big one moves it.
  */
 const BROKEN = 1000;
 const PER_REMOVED_SET = 10;
@@ -83,14 +84,16 @@ function place(slot: LiftSlot, routine: PlannedRoutine, events: readonly SportEv
 	// Equipment decides first: a gym routine never lands on a home day, or the other way round.
 	if (!fitsPlace(routine.needs, slot.place, hasHomeDays)) return null;
 	const findings = evaluateSession(slot, routine, events);
-	// A session leaves its own day only for a day no rule objects to.
+	// A session never leaves its own day for a day where a rule is broken as written.
 	const leaving = hasOwnDay && routine.plannedDay !== slot.weekday;
-	if (leaving && findings.some((f) => f.severity !== 'note')) return null;
+	if (leaving && findings.some((f) => f.severity === 'conflict')) return null;
 	const trims = trimsFor(routine, findings, (after) => evaluateSession(slot, after, events));
 	const after = trims.length ? applyTrims(routine, trims) : routine;
 	const remaining = trims.length ? evaluateSession(slot, after, events) : findings;
 	const removedSets = routine.totalSets - after.totalSets;
 	const moved = routine.plannedDay !== undefined && routine.plannedDay !== slot.weekday;
+	// For a day that only draws a caution, the cut has to settle it completely.
+	if (leaving && findings.some((f) => f.severity !== 'note') && remaining.some((f) => f.severity !== 'note')) return null;
 	const broken = remaining.filter((f) => f.severity === 'conflict');
 	const cost =
 		sum(broken) * BROKEN +
@@ -132,7 +135,10 @@ export function planWeek(
 	const hasHomeDays = ordered.some((s) => s.place === 'home' || s.place === 'outdoor');
 	const table = routines.map((routine) => {
 		const hasOwnDay = ordered.some((s) => s.weekday === routine.plannedDay && fitsPlace(routine.needs, s.place, hasHomeDays));
-		return ordered.map((slot) => place(slot, routine, events, hasOwnDay, hasHomeDays));
+		const cells = ordered.map((slot) => place(slot, routine, events, hasOwnDay, hasHomeDays));
+		// A cut-down session on another day is only worth the move when its own day would cut more.
+		const own = cells.find((c, i) => c && ordered[i].weekday === routine.plannedDay);
+		return cells.map((c, i) => (c && own && ordered[i].weekday !== routine.plannedDay && c.removedSets > 0 && c.removedSets >= own.removedSets ? null : c));
 	});
 	const at = (r: number, s: number) => table[r][s] as Cell;
 	// Try each routine's planned day first, so that equal-cost plans keep it there.

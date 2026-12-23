@@ -5,7 +5,7 @@
 	import favicon from '#lib/assets/favicon.svg';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
 	/**
 	 * On a phone, "Connect Hevy" can open the Hevy app, which then hands back to another browser.
@@ -101,6 +101,7 @@
 			<span class="brand-name">Match<span>week</span></span>
 		</a>
 		<nav aria-label="Main">
+			{#if data.signedIn}<a href="/app" aria-current={at('/app')}>My week</a>{/if}
 			<a href="/demo" aria-current={at('/demo')}>Demo</a>
 			<a href="/how-it-works" aria-current={at('/how-it-works')}>How it works</a>
 			<a href="/evidence" aria-current={at('/evidence')}>Evidence</a>

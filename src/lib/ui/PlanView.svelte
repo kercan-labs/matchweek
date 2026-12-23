@@ -2,13 +2,24 @@
 	import { clock } from '../schedule';
 	import type { Week } from '../week';
 	import Dumbbell from './Dumbbell.svelte';
-	import { badgeOf, SPORT_ICON } from './icons';
+	import { briefFor, gradeOf } from '../brief';
+	import type { Sport } from '../engine/types';
+	import { ruleFor } from '../evidence/bySport';
+	import { DAY_LONG } from '../schedule';
+	import Glyph from './Glyph.svelte';
+	import { badgeOf, plainDay } from './icons';
 	import RuleDetail from './RuleDetail.svelte';
 	import WeekStrip from './WeekStrip.svelte';
 
 	let { week, onfix }: { week: Omit<Week, 'sends'>; /** Opens the setup at the lifting days. */ onfix?: () => void } = $props();
 
 	const PLACE = { gym: 'Gym', home: 'Home', outdoor: 'Outdoor' } as const;
+	/** The colours in use this week; the key under the strip names only those. */
+	const tones = $derived([...new Set(week.days.flatMap((d) => (d.lift ? [badgeOf(d.lift).tone] : [])))]);
+	const TONE = { ok: 'unchanged', lighter: 'lighter', moved: 'moved', warn: 'too close' } as const;
+	const briefs = $derived(week.sports.slice(0, 3).map((s) => briefFor(s as Sport)));
+	/** How strong the evidence behind a card's change is, in a word or two. */
+	const grade = (rule: Parameters<typeof ruleFor>[0] | undefined) => (rule && rule !== 'P1' ? gradeOf(ruleFor(rule, week.sports)?.strength ?? '') : '');
 	const changeLine = (c: { title: string; change: string; before: number; after: number; softened: number }) =>
 		c.change === 'removed'
 			? `${c.title}: left out (${c.before} sets)`
@@ -19,17 +30,31 @@
 
 {#each week.outside as line, i (i)}<p class="muted">{line}</p>{/each}
 <WeekStrip days={week.days} />
-<p class="legend">
-	<span class="badge2 ok">Unchanged</span><span class="badge2 lighter">Lighter</span><span class="badge2 moved">Moved</span><span class="badge2 warn">Too close</span>
-	{#if week.days.some((d) => d.labels.length)}<span><strong>MD</strong> match day · <strong>MD-1</strong> the day before · <strong>MD+1</strong> the day after (race and comp days count the same way)</span>{/if}
-</p>
+{#if tones.length > 1}
+	<p class="legend" aria-hidden="true">{#each tones as t (t)}<span class={['key', t]}>{TONE[t]}</span>{/each}</p>
+{/if}
+{#if week.legRoom}<p class="leg-room">{week.legRoom}</p>{/if}
+{#if briefs.length}
+	<section class="brief" aria-label="What Matchweek applies for your sport">
+		{#each briefs as b (b.sport)}
+			<div class="brief-sport">
+				<h3><span class="tile sport" aria-hidden="true"><Glyph name={b.sport} /></span>For {b.name.toLowerCase()} <span class="grade">{b.grade} evidence</span></h3>
+				<ul>
+					<li>{b.after}</li>
+					<li>{b.before}</li>
+					<li class="muted">{b.sure}</li>
+				</ul>
+			</div>
+		{/each}
+	</section>
+{/if}
 <ol class="plan">
 	{#each week.days as day (day.weekday)}
 		{const lift = $derived(day.lift)}
 		{const sport = $derived(day.events)}
 		{const badge = $derived(lift ? badgeOf(lift) : undefined)}
 		<li id="day-{day.weekday}" class={['card', !lift && sport.length === 0 && !day.free && 'rest', sport.some((e) => e.match) && 'match']}>
-			<h3>{day.name}{#each day.labels as label (label)}<span class="md">{label}</span>{/each}</h3>
+			<h3>{day.name}{#each day.labels as label (label)}<span class="md">{plainDay(label)}</span>{/each}</h3>
 			{#if !lift && sport.length === 0 && !day.free}
 				<p class="muted">Rest</p>
 			{/if}
@@ -53,9 +78,10 @@
 				</div>
 				{#each lift.short as sentence, i (i)}<p class="why-line">{sentence}</p>{/each}
 				{#if lift.stillTooClose && lift.notes[0]}<p class="why-line">Still: {lift.notes[0].headline}.</p>{/if}
+				{#if lift.fitsInFullOn}<p class="why-line muted">In full, it would fit on {DAY_LONG[lift.fitsInFullOn.weekday]} at {clock(lift.fitsInFullOn.minute)}.</p>{/if}
 				{#if lift.moved || lift.trimmed || lift.notes.length}
 					<details class="why">
-						<summary>Why?</summary>
+						<summary>Why?{#if grade(lift.trimmed?.rule ?? lift.moved?.rule)}<span class="grade">{grade(lift.trimmed?.rule ?? lift.moved?.rule)} evidence</span>{/if}</summary>
 						{#if lift.moved?.rule}<RuleDetail rule={lift.moved.rule} sports={week.sports} />{/if}
 						{#if lift.trimmed}
 							<ul class="changes">
@@ -77,7 +103,7 @@
 			{/if}
 			{#each sport as e (e.id)}
 				<div class={['line', 'sport', e.match && 'match']}>
-					<span class="tile" aria-hidden="true">{SPORT_ICON[e.sport] ?? SPORT_ICON.other}</span>
+					<span class="tile" aria-hidden="true"><Glyph name={e.sport} /></span>
 					<span class="what">{e.label}</span>
 					<span class="when">{clock(e.minute)}</span>
 				</div>

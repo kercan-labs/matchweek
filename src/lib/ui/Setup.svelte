@@ -3,7 +3,7 @@
 	import { DISTANCES, profileOf } from '../engine/sports';
 	import type { Distance, LowerLoad, Needs, Place, Sport, Weekday } from '../engine/types';
 	import { clock, DAY_LONG, parseClock, SPORT_LABEL, SPORTS, type Schedule } from '../schedule';
-	import { SPORT_ICON } from './icons';
+	import Glyph from './Glyph.svelte';
 
 	let {
 		schedule,
@@ -72,6 +72,8 @@
 	let overrides = $state<Record<string, LowerLoad>>({ ...initial.schedule.overrides });
 	let places = $state<Record<string, Needs>>({ ...(initial.schedule.places ?? {}) });
 
+	/** Sports whose competitions are entered as one date unless the athlete says otherwise. */
+	const ONE_DATE: Sport[] = ['running', 'cycling', 'swimming', 'grappling'];
 	const newId = () => Math.random().toString(36).slice(2, 10);
 	const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 	const LEVEL = ['none', 'low', 'moderate', 'high'];
@@ -85,7 +87,9 @@
 	function addEvent(sport: Sport) {
 		picking = false;
 		if (events.length >= 14) return;
-		events.push({ id: newId(), sport, kind: 'match', weekday: 5, startMinute: 20 * 60, levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false });
+		// A race or a competition day is usually one date, not every week; a league match is weekly.
+		const once = ONE_DATE.includes(sport);
+		events.push({ id: newId(), sport, kind: 'match', weekday: 5, startMinute: (once ? 9 : 20) * 60, levels: { legs: 2, upper: 2, trunk: 2, jump: 2 }, big: false, ...(once ? { date: iso(nextOccurrence(5, 9 * 60)) } : {}) });
 	}
 
 	const liftDays = $derived(days.filter((d) => d.on).length);
@@ -104,7 +108,9 @@
 			const startMinute = parseClock(d.time);
 			return d.on && startMinute !== undefined ? [{ id: `d${i}`, weekday: i as Weekday, startMinute, place: d.place }] : [];
 		});
-		const clean = events.map(({ levels, durationMinutes, big, key: _key, keyUntil: _until, date, distance, doubles, name, ...e }) => ({
+		const clean = events.map(({ levels, durationMinutes, big, key: _key, keyUntil: _until, date, distance, doubles, name, through, role, ...e }) => ({
+			...(through && !big && e.kind === 'match' ? { through: true } : {}),
+			...(role && e.sport === 'volleyball' ? { role } : {}),
 			...e,
 			...(e.sport === 'other' && name?.trim() ? { name: name.trim().slice(0, 30) } : {}),
 			...(doubles && e.sport === 'tennis' ? { doubles: true } : {}),
@@ -137,7 +143,7 @@
 			<fieldset class="row-card">
 				<legend class="visually-hidden">Session {i + 1}</legend>
 				<div class="row-head">
-					<span class="tile sport" aria-hidden="true">{SPORT_ICON[event.sport]}</span>
+					<span class="tile sport" aria-hidden="true"><Glyph name={event.sport} /></span>
 					<span class="name">
 						<strong>{event.sport === 'other' && event.name?.trim() ? event.name : SPORT_LABEL[event.sport].split(' (')[0]} {event.kind === 'match' ? words.competition : words.training}</strong>
 						<span class="muted small">{event.date ?? `${DAY_LONG[event.weekday]}s`} · {clock(event.startMinute)}</span>
@@ -230,14 +236,36 @@
 						</select>
 					</label>
 				{:else}
-					<label class="check wide">
-						<input
-							type="checkbox"
-							checked={event.big}
-							onchange={(e) => (event.big = e.currentTarget.checked)}
-						/>
-						<span>{event.date ? `This is my big ${words.competition}` : 'My next one is the big one'}<small>{event.date ? 'Lifting in the two weeks before it is cut to about half the sets, same weight.' : 'Until then, lifting is cut to about half the sets, same weight.'}</small></span>
+					<label class="wide">How much does it matter?
+						<select
+							value={event.big ? 'big' : event.through ? 'through' : 'normal'}
+							onchange={(e) => {
+								event.big = e.currentTarget.value === 'big';
+								event.through = e.currentTarget.value === 'through' ? true : undefined;
+							}}
+						>
+							<option value="normal">A normal {words.competition}</option>
+							<option value="big">{event.date ? `My main ${words.competition}: taper before it` : 'My next one is the main one: taper before it'}</option>
+							<option value="through">Low-key: I train through it</option>
+						</select>
+						{#if event.big}<small>{event.date ? 'Lifting in the two weeks before it is cut to about half the sets, same weight.' : 'Until then, lifting is cut to about half the sets, same weight.'}</small>{/if}
+						{#if event.through}<small>Lifting before it is planned as before a hard practice. What it costs your legs afterwards still counts.</small>{/if}
 					</label>
+					{#if event.sport === 'volleyball'}
+						<label>Your position
+							<select value={event.role ?? 'hitter'} onchange={(e) => (event.role = e.currentTarget.value === 'hitter' ? undefined : (e.currentTarget.value as 'setter' | 'libero'))}>
+								<option value="hitter">Hitter or blocker</option>
+								<option value="setter">Setter (less hitting)</option>
+								<option value="libero">Libero (no hitting)</option>
+							</select>
+						</label>
+					{/if}
+					{#if ['padel', 'tennis', 'volleyball'].includes(event.sport)}
+						<p class="muted small wide">A tournament day? Add each match, or enter the total playing time as the length: several matches in a day count as one long one.</p>
+					{/if}
+					{#if event.sport === 'running' && !event.date && ['half', 'marathon', 'ultra'].includes(event.distance ?? '')}
+						<p class="banner warn wide" role="status">This is entered as a race <strong>every week</strong>. If it is one race, set "Repeats" to "One date": otherwise every week is planned as the week of the race.</p>
+					{/if}
 				{/if}
 				{#if event.sport === 'other'}
 					<label>What is it called? (optional)
@@ -261,7 +289,7 @@
 				<legend>Pick a sport</legend>
 				<div class="sport-grid">
 					{#each SPORTS as s (s)}
-						<button type="button" class="sport-card" onclick={() => addEvent(s)}><span class="tile sport" aria-hidden="true">{SPORT_ICON[s]}</span>{SPORT_LABEL[s]}</button>
+						<button type="button" class="sport-card" aria-label={SPORT_LABEL[s]} onclick={() => addEvent(s)}><span class="tile sport" aria-hidden="true"><Glyph name={s} /></span>{SPORT_LABEL[s].split(' (')[0]}</button>
 					{/each}
 				</div>
 				{#if events.length}<button type="button" class="link" onclick={() => (picking = false)}>Cancel</button>{/if}
@@ -349,7 +377,7 @@
 
 		<div class="actions">
 			<button type="button" class="primary" disabled={liftDays === 0} onclick={() => go(3)}>Next: your week</button>
-			<button type="button" class="link" onclick={() => (step = 1)}>Back</button>
+			<button type="button" class="secondary" onclick={() => (step = 1)}>Back</button>
 		</div>
 		{#if liftDays === 0}<p class="muted">Tick at least one lifting day.</p>{/if}
 	</section>
@@ -372,7 +400,7 @@
 		{#if failed}<p class="banner warn" role="alert">Could not save your week. Check your connection and try again.</p>{/if}
 		<div class="actions">
 			<button type="button" class="primary" disabled={busy || liftDays === 0} onclick={generate}>{busy ? 'Working…' : 'Generate my week'}</button>
-			<button type="button" class="link" onclick={() => (step = 2)}>Back</button>
+			<button type="button" class="secondary" onclick={() => (step = 2)}>Back</button>
 		</div>
 		<p class="muted">Nothing is sent to Hevy yet. You see the plan first.</p>
 	</section>

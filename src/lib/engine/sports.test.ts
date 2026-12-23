@@ -276,9 +276,19 @@ describe('rules follow the profile, not the sport\'s name', () => {
 
 	it('counts gym jumps only in volleyball and basketball weeks, where the evidence is', () => {
 		const jumps: RoutineInput = { id: 'j', title: 'x', exercises: [{ title: 'Box Jump', primaryMuscle: 'quadriceps', sets: sets(3) }] };
-		expect(rules(jumps, slot(0), event('volleyball', 5))).toContain('R14:caution');
-		expect(rules(jumps, slot(0), event('basketball', 5))).toContain('R14:caution');
-		expect(rules(jumps, slot(0), event('football', 5))).not.toContain('R14:caution');
+		// Friday morning, the day before the match: the jumps come out.
+		expect(rules(jumps, slot(4), event('volleyball', 5))).toContain('R14:caution');
+		expect(rules(jumps, slot(4), event('basketball', 5))).toContain('R14:caution');
+		expect(rules(jumps, slot(4), event('football', 5))).not.toContain('R14:caution');
+		// Monday, five days before the only court session of the week: they stay, with a note.
+		expect(rules(jumps, slot(0), event('volleyball', 5))).toEqual(['R14:note']);
+		expect(trimsFor(profileRoutine(jumps), evaluateSession(slot(0), profileRoutine(jumps), [event('volleyball', 5)]))).toEqual([]);
+		// Three court sessions in the week: a week that already has a lot of jumping.
+		const busy = [event('volleyball', 5), event('volleyball', 1, { id: 'p1', kind: 'practice' }), event('volleyball', 3, { id: 'p2', kind: 'practice' })];
+		expect(evaluateSession(slot(0), profileRoutine(jumps), busy).map((f) => `${f.rule}:${f.severity}`)).toContain('R14:caution');
+		// Easy sessions do not count towards the three.
+		const easy = busy.map((e) => (e.kind === 'practice' ? { ...e, easy: true } : e));
+		expect(evaluateSession(slot(0), profileRoutine(jumps), easy).map((f) => `${f.rule}:${f.severity}`)).toEqual(['R14:note']);
 		expect(rules(jumps, slot(0), event('cycling', 5))).toEqual([]);
 	});
 });

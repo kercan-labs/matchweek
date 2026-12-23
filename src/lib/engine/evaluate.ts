@@ -49,8 +49,11 @@ export function evaluateSession(
 	const upperLoad = profile.upperLoad ?? upperLoadOf(shoulderSets, shoulderFailure);
 	const upperHard = upperLoad === 'hard' || upperLoad === 'high';
 
+	let jumpsNearCourtMatch = false;
 	for (const event of events) {
 		const sport = profileOf(event);
+		// A competition the athlete trains through is planned for like a hard practice beforehand.
+		const competition = event.kind === 'match' && !event.through;
 		const legs = loadsLegs(event);
 		// Around running the calf carries the load, so calf work counts with the legs.
 		const calves = sport.calves ? (profile.calfSets ?? 0) : 0;
@@ -73,10 +76,13 @@ export function evaluateSession(
 
 		// Before any competition, also in a sport that barely uses the legs (swimming): no hard leg
 		// session the day before or on the day. The longer windows are for sports that load the legs.
-		if (event.kind === 'match') {
+		if (competition && isCourt(event) && hoursBefore < JUMPS_BEFORE_COURT_MATCH_HOURS) jumpsNearCourtMatch = true;
+		if (competition) {
 			if (isHard) {
 				// Before a half marathon or longer the last hard leg session is three days out (R23).
-				const window = legs ? Math.max(PRE_MATCH_WINDOW_HOURS[load], legHoursBefore(event)) : PRE_MATCH_LOW_LEG_HOURS;
+				// The third day is for sports that load the legs or the jump heavily; elsewhere two days are the window.
+				const heavySport = sport.legs === 3 || sport.jump >= 2;
+				const window = legs ? Math.max(heavySport ? PRE_MATCH_WINDOW_HOURS[load] : PRE_MATCH_WINDOW_HOURS.hard, legHoursBefore(event)) : PRE_MATCH_LOW_LEG_HOURS;
 				if (sameDay) {
 					findings.push({
 						rule: 'R10',
@@ -119,6 +125,8 @@ export function evaluateSession(
 				}
 			}
 
+		}
+		if (event.kind === 'match') {
 			const quiet = noLegHoursAfter(event);
 			if (legs && load !== 'none' && minutesAfter >= 0 && wholeHours(minutesAfter) < quiet) {
 				// Right after a marathon or an ultra even a short leg session waits. Nothing trims this: it moves or it is said.
@@ -139,7 +147,8 @@ export function evaluateSession(
 					});
 				}
 			}
-		} else if (!event.easy && legs && isHeavy && hoursBefore < PRE_PRACTICE_WINDOW_HOURS) {
+		}
+		if (!competition && !event.easy && legs && isHeavy && hoursBefore < PRE_PRACTICE_WINDOW_HOURS) {
 			// A practice forgives more than a competition: a moderate session with no failure sets may come before it (R3).
 			findings.push({
 				rule: 'R3',
@@ -153,7 +162,7 @@ export function evaluateSession(
 
 		// Cycling (R27): jumps before a race, and a hard leg session in the hours after a hard ride.
 		if (event.sport === 'cycling' && !event.easy) {
-			if (event.kind === 'match' && profile.jumpSets > 0 && hoursBefore < JUMPS_BEFORE_RACE_HOURS) {
+			if (competition && profile.jumpSets > 0 && hoursBefore < JUMPS_BEFORE_RACE_HOURS) {
 				findings.push({ rule: 'R27', severity: 'caution', code: 'jumps-before-race', eventId: event.id, hours: hoursBefore, windowHours: JUMPS_BEFORE_RACE_HOURS });
 			}
 			const flagged = findings.slice(first).some((f) => f.code === 'hard-legs-after-match');
@@ -173,7 +182,7 @@ export function evaluateSession(
 		}
 
 		// Shoulders and arms around a competition in a sport that loads them heavily (R25, R26).
-		if (event.kind === 'match' && sport.upper === 3) {
+		if (competition && sport.upper === 3) {
 			// Sets to failure: a day away, two after a big session or where grip carries the sport.
 			const window = upperLoad === 'high' || sport.grip ? PRE_MATCH_UPPER_HOURS.highFailure : PRE_MATCH_UPPER_HOURS.failure;
 			if (shoulderFailure > 0 && hoursBefore < window) {
@@ -192,24 +201,33 @@ export function evaluateSession(
 		}
 
 		// A hard practice the same day draws a note for a big upper-body session; an easy one nothing.
-		const hardPractice = event.kind !== 'match' && !event.easy;
-		const weight = event.kind === 'match' ? 'caution' : 'note';
+		const hardPractice = !competition && !event.easy;
+		const weight = competition ? 'caution' : 'note';
 		if (hardPractice && sameDay && sport.upper === 3 && shoulderSets >= HIGH_UPPER_SETS) {
 			findings.push({ rule: 'R24', severity: 'note', code: 'high-upper-on-event-day', eventId: event.id, hours: hoursBefore });
 		}
-		if ((event.kind === 'match' ? sameDay || dayBefore : hardPractice && sameDay) && sport.trunk === 3 && (profile.trunkSets ?? 0) >= HEAVY_TRUNK_SETS) {
+		if ((competition ? sameDay || dayBefore : hardPractice && sameDay) && sport.trunk === 3 && (profile.trunkSets ?? 0) >= HEAVY_TRUNK_SETS) {
 			findings.push({ rule: 'R24', severity: weight, code: 'heavy-trunk-before-event', eventId: event.id, hours: hoursBefore });
 		}
 		if (calves) for (const f of findings.slice(first)) if (LEG_CODES.has(f.code)) f.calves = true;
 	}
 
 	// R14: the evidence is jumper's knee in volleyball and basketball, so only those weeks count.
-	if (profile.jumpSets > 0 && events.some((e) => (e.sport === 'volleyball' || e.sport === 'basketball') && !e.easy)) {
-		findings.push({ rule: 'R14', severity: 'caution', code: 'gym-jumps-in-court-week' });
+	// Gym jumps are taken out in the two days before a match, or in a week with three or more court
+	// sessions; in a lighter court week they stay, with a note.
+	const court = events.filter((e) => isCourt(e) && !e.easy).length;
+	if (profile.jumpSets > 0 && court > 0) {
+		findings.push({ rule: 'R14', severity: jumpsNearCourtMatch || court >= BUSY_COURT_WEEK ? 'caution' : 'note', code: 'gym-jumps-in-court-week' });
 	}
 
 	return findings;
 }
+
+const isCourt = (e: SportEvent) => e.sport === 'volleyball' || e.sport === 'basketball';
+/** Gym jumps are left out this close to a volleyball or basketball match (R14). App default. */
+export const JUMPS_BEFORE_COURT_MATCH_HOURS = 48;
+/** This many court sessions in a week count as a week that already has a lot of jumping (R14). App default. */
+export const BUSY_COURT_WEEK = 3;
 
 const LEG_CODES = new Set<string>([
 	'legs-right-after-race',
@@ -254,7 +272,7 @@ export function trimsFor(profile: RoutineProfile, findings: readonly Finding[], 
 	} else if ((profile.shoulderFailureSets ?? 0) > 0 && findings.some((f) => f.code === 'hard-upper-before-match' || f.code === 'hard-upper-after-match')) {
 		trims.push({ kind: 'no-upper-failure' });
 	}
-	if (findings.some((f) => f.code === 'gym-jumps-in-court-week' || f.code === 'jumps-before-race') && !trims.some((t) => t.kind === 'drop-jump-sets')) {
+	if (findings.some((f) => (f.code === 'gym-jumps-in-court-week' && f.severity === 'caution') || f.code === 'jumps-before-race') && !trims.some((t) => t.kind === 'drop-jump-sets')) {
 		trims.push({ kind: 'drop-jump-sets' });
 	}
 	if (findings.some((f) => f.code === 'overhead-before-overhead-sport')) {
