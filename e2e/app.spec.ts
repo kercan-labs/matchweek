@@ -455,3 +455,92 @@ test('a return with a state this server never issued is refused', async ({ reque
 	expect(response.headers()['location']).toBe('/?connect=failed');
 	expect(response.headers()['set-cookie'] ?? '').not.toContain('mw_session');
 });
+
+test('a Spanish browser gets Spanish, the header link switches, and the copies in Hevy are named in Spanish', async ({ browser }) => {
+	const context = await browser.newContext({ locale: 'es-ES', timezoneId: 'Europe/Madrid', baseURL: 'http://localhost:4173' });
+	const page = await context.newPage();
+	const errors: string[] = [];
+	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+
+	// The browser's language decides, with no link pressed.
+	await page.goto('/');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+	await expect(page.getByText('Hecho para futbolistas que hacen pesas')).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Probar la demo' })).toBeVisible();
+
+	// The demo week reads in Spanish, with the words a player in Spain uses.
+	await page.goto('/demo');
+	await expect(page.getByRole('heading', { name: 'Semana de demo' })).toBeVisible();
+	const miercoles = dayCard(page, 'Miércoles');
+	await expect(miercoles.getByText('movida', { exact: true })).toBeVisible();
+	await expect(miercoles.getByText('Movida desde el viernes: faltan 2 días para tu partido de fútbol.')).toBeVisible();
+	const carpeta = page.getByRole('region', { name: 'Lo que llega a Hevy' });
+	await expect(carpeta.getByText('Mié · Pierna (movida)')).toBeVisible();
+	await expect(carpeta.getByText('Vie · MD-2 · Tirón (movida)')).toBeVisible();
+
+	// The header link changes the language and keeps what the page was showing.
+	await page.goto('/demo?athlete=padel');
+	await page.getByRole('link', { name: 'English' }).click();
+	await expect(page).toHaveURL(/\/demo\?athlete=padel$/);
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	await expect(page.getByRole('heading', { name: 'Demo week' })).toBeVisible();
+	// The choice is kept on the next page, against the browser's own language.
+	await page.goto('/how-it-works');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+	await page.getByRole('link', { name: 'Español' }).click();
+	await expect(page.locator('html')).toHaveAttribute('lang', 'es');
+	await expect(page.getByRole('heading', { level: 1 })).not.toHaveText(/How it works/);
+
+	// The evidence page stays in English, and says so.
+	await page.goto('/evidence');
+	await expect(page.getByText('Esta página se deja en inglés')).toBeVisible();
+
+	// The whole flow in Spanish: connect, set up, plan, send.
+	await control('user?name=lucia');
+	await page.goto('/');
+	await page.getByRole('link', { name: 'Conectar Hevy' }).first().click();
+	await expect(page.getByRole('heading', { name: 'Configura tu semana' })).toBeVisible();
+	const picker = page.getByRole('group', { name: 'Elige un deporte' });
+	await picker.getByRole('button', { name: 'Fútbol sala / fútbol 7', exact: true }).click();
+	let row = page.locator('fieldset.row-card').last();
+	await row.getByLabel('Día').selectOption({ label: 'Martes' });
+	await row.getByLabel('Empieza').fill('21:30');
+	await page.getByRole('button', { name: '+ Añadir un partido o un entreno' }).click();
+	await picker.getByRole('button', { name: 'Voleibol', exact: true }).click();
+	row = page.locator('fieldset.row-card').last();
+	await row.getByLabel('Día').selectOption({ label: 'Jueves' });
+	await row.getByLabel('Empieza').fill('21:30');
+	await page.getByRole('button', { name: 'Siguiente: días de gimnasio' }).click();
+	await page.getByRole('button', { name: 'Siguiente: tu semana' }).click();
+	await page.getByRole('button', { name: 'Generar mi semana' }).click();
+	await expect(page.getByRole('heading', { name: /^(Tu semana|La semana que viene)$/ })).toBeVisible();
+	await expect(miercoles.getByText('más ligera', { exact: true })).toBeVisible();
+	await expect(miercoles.getByText('Más ligera: es la víspera de tu partido de voleibol.')).toBeVisible();
+	await miercoles.getByText('¿Por qué?').click();
+	await expect(miercoles.getByText('Leg Press (Machine): fuera (3 series)')).toBeVisible();
+
+	await page.getByRole('button', { name: 'Confirmar y enviar a Hevy' }).click();
+	await expect(page.getByText('Enviado a Hevy')).toBeVisible();
+	// The athlete's own routine names are kept; the day, the label and the mark are Spanish.
+	const writes: { method: string; body: { routine: { title: string; notes?: string } } }[] = await control('writes');
+	expect(writes.slice(1).map((w) => w.body.routine.title)).toEqual(['Mié · MD+1 / MD-1 · Legs (más ligera)', 'Mar · MD · Push', 'Jue · MD · Pull']);
+
+	// Sending again finds the Spanish-named copies and updates them: no duplicates.
+	await page.goto('/app');
+	await page.getByRole('button', { name: 'Regenerar' }).click();
+	await expect(page.getByText('Plan recién actualizado desde Hevy.')).toBeVisible();
+	await expect(dayCard(page, 'Viernes').getByText('Descanso')).toBeVisible();
+	await page.getByRole('button', { name: 'Volver a enviar' }).click();
+	await expect(page.getByText('3 actualizadas, sin duplicados')).toBeVisible();
+	expect(((await control('routines')) as { folder_id: number | null }[]).filter((r) => r.folder_id === 1)).toHaveLength(3);
+
+	// Switching to English afterwards renames the same copies instead of adding new ones.
+	await page.getByRole('link', { name: 'English' }).click();
+	await page.getByRole('button', { name: 'Regenerate' }).click();
+	await page.getByRole('button', { name: /Send again|Confirm and send to Hevy/ }).click();
+	await expect(page.getByText(/Sent to Hevy/)).toBeVisible();
+	const after: { title: string; folder_id: number | null }[] = await control('routines');
+	expect(after.filter((r) => r.folder_id === 1).map((r) => r.title).sort()).toEqual(['Thu · MD · Pull', 'Tue · MD · Push', 'Wed · MD+1 / MD-1 · Legs (lighter)']);
+	expect(errors).toEqual([]);
+	await context.close();
+});

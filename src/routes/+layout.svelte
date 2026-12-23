@@ -3,9 +3,21 @@
 	import { page } from '$app/state';
 	import '../app.css';
 	import favicon from '#lib/assets/favicon.svg';
+	import { LOCALE_NAME, LOCALES, setLocale, t } from '#lib/i18n/index.ts';
 	import type { LayoutProps } from './$types';
 
 	let { children, data }: LayoutProps = $props();
+
+	// Set before anything below renders: every message on the page reads the language from here.
+	// svelte-ignore state_referenced_locally
+	setLocale(data.locale);
+	const other = $derived(LOCALES.find((l) => l !== data.locale) ?? 'en');
+	// The same page, with whatever it was showing, in the other language.
+	const otherHref = $derived.by(() => {
+		const params = new URLSearchParams(page.url.search);
+		params.set('lang', other);
+		return `?${params}`;
+	});
 
 	/**
 	 * On a phone, "Connect Hevy" can open the Hevy app, which then hands back to another browser.
@@ -91,21 +103,22 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
-	<meta name="description" content="Plan your lifting week around match days. For people who lift and play volleyball, football, basketball or padel. An independent companion for Hevy." />
+	<meta name="description" content={t`Plan your gym week around match day. For footballers who lift, and for basketball, padel and other sports too. An independent companion for Hevy.`} />
 </svelte:head>
 
 <div class="topbar">
 	<header class="site-header wrap">
-		<a class="brand" href="/" aria-label="Matchweek home">
+		<a class="brand" href="/" aria-label={t`Matchweek home`}>
 			<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><rect width="64" height="64" rx="16" fill="#0a6e42" /><path d="M14 44V22l10 12 8-10 8 10 10-12v22" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" /><circle cx="50" cy="14" r="5" fill="#ffa46f" /></svg>
 			<span class="brand-name">Match<span>week</span></span>
 		</a>
-		<nav aria-label="Main">
-			{#if data.signedIn}<a href="/app" aria-current={at('/app')}>My week</a>{/if}
-			<a href="/demo" aria-current={at('/demo')}>Demo</a>
-			<a href="/how-it-works" aria-current={at('/how-it-works')}>How it works</a>
-			<a href="/evidence" aria-current={at('/evidence')}>Evidence</a>
-			<button type="button" class="theme" onclick={switchTheme} aria-label="Switch between light and dark">
+		<nav aria-label={t`Main`}>
+			{#if data.signedIn}<a href="/app" aria-current={at('/app')}>{t`My week`}</a>{/if}
+			<a href="/demo" aria-current={at('/demo')}>{t`Demo`}</a>
+			<a href="/how-it-works" aria-current={at('/how-it-works')}>{t`How it works`}</a>
+			<a href="/evidence" aria-current={at('/evidence')}>{t`Evidence`}</a>
+			<a class="lang" href={otherHref} hreflang={other} lang={other} data-sveltekit-reload rel="nofollow" aria-label={LOCALE_NAME[other]}>{other.toUpperCase()}</a>
+			<button type="button" class="theme" onclick={switchTheme} aria-label={t`Switch between light and dark`}>
 				<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" /></svg>
 			</button>
 		</nav>
@@ -114,20 +127,20 @@
 <div class="wrap">
 
 	{#if waiting === 'pending'}
-		<p class="banner" role="status"><strong>Waiting for Hevy.</strong> Approve the connection in Hevy. If it ends up in another browser, press a button on the "Connected" page there: either continue there, or come back to this tab, which then signs in by itself.</p>
+		<p class="banner" role="status"><strong>{t`Waiting for Hevy.`}</strong> {t`Approve the connection in Hevy. If it ends up in another browser, press a button on the "Connected" page there: either continue there, or come back to this tab, which then signs in by itself.`}</p>
 	{:else if waiting === 'elsewhere'}
-		<p class="banner" role="status"><strong>Connected in another browser, on another network.</strong> This tab was not signed in. Press "Continue here" in that browser, or press Connect Hevy on this page again.</p>
+		<p class="banner" role="status"><strong>{t`Connected in another browser, on another network.`}</strong> {t`This tab was not signed in. Press "Continue here" in that browser, or press Connect Hevy on this page again.`}</p>
 	{/if}
 
 	<main>{@render children()}</main>
 
 	<footer class="site-footer">
-		<nav aria-label="Legal">
-			<a href="/privacy">Privacy</a>
-			<a href="/terms">Terms</a>
-			<a href="/how-it-works">How it works</a>
-			<a href="/evidence">Evidence and limits</a>
+		<nav aria-label={t`Legal`}>
+			<a href="/privacy">{t`Privacy`}</a>
+			<a href="/terms">{t`Terms`}</a>
+			<a href="/how-it-works">{t`How it works`}</a>
+			<a href="/evidence">{t`Evidence and limits`}</a>
 		</nav>
-		<p>Matchweek is an independent companion for Hevy. It is not operated, sponsored or endorsed by Hevy. Not medical advice.</p>
+		<p>{t`Matchweek is an independent companion for Hevy. It is not operated, sponsored or endorsed by Hevy. Not medical advice.`}</p>
 	</footer>
 </div>

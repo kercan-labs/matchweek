@@ -62,3 +62,46 @@ for (const [device, viewport] of Object.entries(SIZES)) {
 		});
 	}
 }
+
+// The same screens as a visitor in Spain sees them.
+for (const [device, viewport] of Object.entries(SIZES)) {
+	test(`screens: ${device} in Spanish`, async ({ browser }) => {
+		test.setTimeout(120_000);
+		await control('reset');
+		const context = await browser.newContext({ viewport, colorScheme: 'light', deviceScaleFactor: device === 'phone' ? 2 : 1, timezoneId: 'Europe/Madrid', locale: 'es-ES', baseURL: 'http://localhost:4173' });
+		const page = await context.newPage();
+		const tag = `${device}-es`;
+
+		await page.goto('/');
+		await shot(page, `${tag}-01-landing-top`, false);
+		await shot(page, `${tag}-02-landing-full`);
+		await page.goto('/demo');
+		await page.locator('ol.plan details.why > summary').first().click();
+		await shot(page, `${tag}-03-demo-full-why-open`);
+		await page.goto('/demo?athlete=padel');
+		await shot(page, `${tag}-04-demo-padel`);
+		await page.goto('/how-it-works');
+		await shot(page, `${tag}-05-how-it-works`);
+
+		await control(`user?name=fotos${device}`);
+		await page.goto('/');
+		await page.getByRole('link', { name: 'Conectar Hevy' }).first().click();
+		await expect(page.getByRole('group', { name: 'Elige un deporte' })).toBeVisible();
+		await shot(page, `${tag}-06-setup-pick-sport`);
+		await page.getByRole('button', { name: 'Voleibol', exact: true }).click();
+		const row = page.locator('fieldset.row-card').last();
+		await row.getByLabel('Día').selectOption({ label: 'Jueves' });
+		await row.getByLabel('Empieza').fill('21:30');
+		await shot(page, `${tag}-07-setup-session`);
+		await page.getByRole('button', { name: 'Siguiente: días de gimnasio' }).click();
+		await shot(page, `${tag}-08-setup-lifting-days`);
+		await page.getByRole('button', { name: 'Siguiente: tu semana' }).click();
+		await page.getByRole('button', { name: 'Generar mi semana' }).click();
+		await expect(page.getByRole('heading', { name: /^(Tu semana|La semana que viene)$/ })).toBeVisible();
+		await shot(page, `${tag}-09-week-full`);
+		await page.getByRole('button', { name: 'Confirmar y enviar a Hevy' }).click();
+		await expect(page.getByText('Enviado a Hevy')).toBeVisible();
+		await shot(page, `${tag}-10-week-sent-top`, false);
+		await context.close();
+	});
+}

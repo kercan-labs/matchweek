@@ -5,7 +5,7 @@ import type { Weekday } from './engine/types';
  * That prefix is the owner's plan for the week, so the planner starts from it.
  */
 
-type Lang = 'tr' | 'en';
+type Lang = 'tr' | 'en' | 'es';
 
 const NAMES: Record<Lang, { short: string[]; all: string[][] }> = {
 	tr: {
@@ -18,6 +18,18 @@ const NAMES: Record<Lang, { short: string[]; all: string[][] }> = {
 			['cuma', 'cum'],
 			['cumartesi', 'cmt', 'cts'],
 			['pazar', 'paz']
+		]
+	},
+	es: {
+		short: ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'],
+		all: [
+			['lunes', 'lun'],
+			['martes', 'mar'],
+			['miércoles', 'miercoles', 'mié', 'mie'],
+			['jueves', 'jue'],
+			['viernes', 'vie'],
+			['sábado', 'sabado', 'sáb', 'sab'],
+			['domingo', 'dom']
 		]
 	},
 	en: {

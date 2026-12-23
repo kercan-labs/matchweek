@@ -1,3 +1,5 @@
+import { dateShort, dayLong, dayShort, dayTitle, listOf, setLocale, t, type Locale } from './i18n';
+import { dayCode, sportWord, untitled } from './words';
 import { parseDayPrefix, withDay } from './dayprefix';
 import { describeFinding, describeTrim, matchDayLabel, shortCause, type Described } from './describe';
 import { fitsPlace, profileRoutine } from './engine/classify';
@@ -38,6 +40,8 @@ export interface WeekInput {
 	 * and the week after from then on.
 	 */
 	which?: 'this' | 'next';
+	/** The language of every sentence in the result. */
+	locale?: Locale;
 }
 
 export interface Reason {
@@ -141,7 +145,7 @@ const OVERRIDE_SETS = { none: 0, light: 4, hard: 6, high: 10 } as const;
 export function toRoutineInput(routine: HevyRoutine, muscles: Readonly<Record<string, string>>): RoutineInput {
 	return {
 		id: routine.id,
-		title: routine.title || 'Untitled routine',
+		title: routine.title || untitled(),
 		exercises: routine.exercises.map((e) => ({
 			title: e.title,
 			primaryMuscle: muscles[e.exercise_template_id] ?? 'other',
@@ -154,15 +158,14 @@ export function toRoutineInput(routine: HevyRoutine, muscles: Readonly<Record<st
 
 function loadText(p: PlannedRoutine): string {
 	const parts: string[] = [];
-	if (p.legSets) parts.push(`${p.legSets} leg sets${p.legFailureSets ? `, ${p.legFailureSets} to failure` : ''}`);
-	if (p.jumpSets) parts.push(`${p.jumpSets} jump sets`);
-	if (p.upperSets) parts.push(`${p.upperSets} upper-body sets`);
-	return parts.join(' · ') || 'No leg or upper-body sets';
+	if (p.legSets) parts.push(p.legFailureSets ? t`${p.legSets} leg sets, ${p.legFailureSets} to failure` : t`${p.legSets} leg sets`);
+	if (p.jumpSets) parts.push(t`${p.jumpSets} jump sets`);
+	if (p.upperSets) parts.push(t`${p.upperSets} upper-body sets`);
+	return parts.join(' · ') || t`No leg or upper-body sets`;
 }
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** "24 Dec" from "2026-12-24". */
-const shortDate = (date: string, withMonth = true) => `${Number(date.slice(8, 10))}${withMonth ? ` ${MONTHS[Number(date.slice(5, 7)) - 1]}` : ''}`;
+const shortDate = (date: string, withMonth = true) => (withMonth ? dateShort(date) : String(Number(date.slice(8, 10))));
 
 /** A taper covers the two weeks before the competition (R12; the main meta-analysis found two weeks best). */
 const TAPER_DAYS = 14;
@@ -170,9 +173,15 @@ const DAY_MS = 86_400_000;
 /** How far back a one-off competition can still hold lifting back: the longest gap any sport asks for. */
 const REACH_BACK_WEEKS = 3;
 
-const cleanTitle = (title: string) => parseDayPrefix(title)?.rest || title.trim() || 'Untitled routine';
+const cleanTitle = (title: string) => parseDayPrefix(title)?.rest || title.trim() || untitled();
+const AREA_WORD: Record<string, () => string> = { chest: () => t`chest`, back: () => t`back`, shoulders: () => t`shoulders`, arms: () => t`arms`, legs: () => t`legs` };
+const areaWord = (area: string): string => AREA_WORD[area]?.() ?? area;
+/** "Lighter: …" with its cause, as one sentence. */
+const lighter = (cause: string): string => t`Lighter: ${cause}.`;
 
-export function buildWeek({ routines, muscles, schedule, sessions, now: at, which }: WeekInput): Week {
+export function buildWeek({ routines, muscles, schedule, sessions, now: at, which, locale }: WeekInput): Week {
+	// The whole week is built in one go, in the language asked for; without one, the language already in use.
+	if (locale) setLocale(locale);
 	const habit = habits(sessions, schedule.timeZone);
 	const latest = Math.max(0, ...sessions.map((s) => s.start));
 	const now = at ?? latest;
@@ -281,11 +290,11 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 	const cap = layoff?.cap ?? spike?.cap;
 	const capReason: Reason | undefined = layoff
 		? {
-				text: `Lighter: ${layoff.week === 1 ? 'first week' : `week ${layoff.week} of ${layoff.weeks}`} back after ${layoff.daysOff} days without leg work.`,
+				text: lighter(layoff.week === 1 ? t`first week back after ${layoff.daysOff} days without leg work` : t`week ${layoff.week} of ${layoff.weeks} back after ${layoff.daysOff} days without leg work`),
 				rule: 'R18'
 			}
 		: spike
-			? { text: `Lighter: ${spike.planned} leg sets planned, your last ${BASELINE_WEEKS} weeks averaged ${Math.round(spike.usual)}.`, rule: 'R17' }
+			? { text: lighter(t`${spike.planned} leg sets planned, your last ${BASELINE_WEEKS} weeks averaged ${Math.round(spike.usual)}`), rule: 'R17' }
 			: undefined;
 	for (const p of placed) {
 		const extra: TrimAction[] = [];
@@ -306,44 +315,57 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			p.now = after(p.routine, p.trims);
 			p.more.push(capReason);
 		}
-		if (lighterOn) p.more.push({ text: 'Lighter: this is your lighter week (deload).', rule: 'R20' });
+		if (lighterOn) p.more.push({ text: lighter(t`this is your lighter week (deload)`), rule: 'R20' });
 		if (p.taper) {
 			const e = p.taper.event;
-			const word = profileOf(e).dayWord === 'MD' ? 'peak week' : 'taper';
+			const peak = profileOf(e).dayWord === 'MD';
 			const days = Math.round((p.taper.starts - thisWeek.start) / 86_400_000 - 0.5);
 			const what = eventLabel(e, 'match').toLowerCase();
 			// This week by its day, next week as "next Sunday's", further out by its date.
-			const target = days < 7 ? `${DAY_LONG[Math.max(0, days)]}'s ${what}` : days < 14 ? `next ${DAY_LONG[days - 7]}'s ${what}` : `your ${what}${e.date ? ` on ${shortDate(e.date)}` : ''}`;
-			p.more.push({ text: `Lighter: ${word} for ${target}.`, rule: 'R12' });
+			const target =
+				days < 7
+					? t`${dayLong(Math.max(0, days))}'s ${what}`
+					: days < 14
+						? t`next ${dayLong(days - 7)}'s ${what}`
+						: e.date
+							? t`your ${what} on ${shortDate(e.date)}`
+							: t`your ${what}`;
+			p.more.push({ text: lighter(peak ? t`peak week for ${target}` : t`taper for ${target}`), rule: 'R12' });
 		}
 	}
 	const planned = total();
 	if (capReason && placed.some((p) => p.more.includes(capReason))) {
 		loadNotes.push(
 			layoff
-				? { text: `You are coming back from ${layoff.daysOff} days without leg work. Leg sets step back up over ${layoff.weeks} week${layoff.weeks === 1 ? '' : 's'}; this is week ${layoff.week}. If the break was for an injury or illness, follow your clinician first.`, rule: 'R18' }
-				: { text: `Leg sets were set to jump from about ${Math.round(spike?.usual ?? 0)} a week to ${before.legs}. The plan holds them at ${planned.legs}. This is a cap on a sudden jump, not an injury threshold.`, rule: 'R17' }
+				? {
+						text:
+							layoff.weeks === 1
+								? t`You are coming back from ${layoff.daysOff} days without leg work. Leg sets step back up over 1 week; this is week ${layoff.week}. If the break was for an injury or illness, follow your clinician first.`
+								: t`You are coming back from ${layoff.daysOff} days without leg work. Leg sets step back up over ${layoff.weeks} weeks; this is week ${layoff.week}. If the break was for an injury or illness, follow your clinician first.`,
+						rule: 'R18'
+					}
+				: { text: t`Leg sets were set to jump from about ${Math.round(spike?.usual ?? 0)} a week to ${before.legs}. The plan holds them at ${planned.legs}. This is a cap on a sudden jump, not an injury threshold.`, rule: 'R17' }
 		);
 	}
 	if (report.upperJump) {
-		loadNotes.push({ text: `Upper-body sets are up from about ${Math.round(report.upperJump.usual)} a week to ${report.upperJump.planned}. Left as it is: the evidence on sudden jumps is about leg and whole-body load.`, rule: 'R17' });
+		loadNotes.push({ text: t`Upper-body sets are up from about ${Math.round(report.upperJump.usual)} a week to ${report.upperJump.planned}. Left as it is: the evidence on sudden jumps is about leg and whole-body load.`, rule: 'R17' });
 	}
 	if (report.repeated) {
-		loadNotes.push({ text: `In ${report.repeated.weeks} of your last ${report.repeated.of} weeks with a competition, hard leg work ended inside the 48–72 hours before it. This week's plan moves or lightens it.`, rule: 'R19' });
+		loadNotes.push({ text: t`In ${report.repeated.weeks} of your last ${report.repeated.of} weeks with a competition, hard leg work ended inside the 48–72 hours before it. This week's plan moves or lightens it.`, rule: 'R19' });
 	}
 	const suggestLighter: Reason | undefined =
 		report.lighter && !lighterOn
 			? {
 					text:
 						report.lighter.reason === 'block'
-							? `${report.lighter.weeks} weeks in a row at your usual load or above, with no lighter week. A lighter week keeps the sessions and the weight and halves the sets. Common practice, not a proven need.`
-							: `${report.lighter.exercises} of your lifts have stayed 5% or more below their recent best for two weeks. A lighter week is a reasonable response; if it comes with pain or unusual tiredness, see a professional instead.`,
+							? t`${report.lighter.weeks} weeks in a row at your usual load or above, with no lighter week. A lighter week keeps the sessions and the weight and halves the sets. Common practice, not a proven need.`
+							: t`${report.lighter.exercises} of your lifts have stayed 5% or more below their recent best for two weeks. A lighter week is a reasonable response; if it comes with pain or unusual tiredness, see a professional instead.`,
 					rule: 'R20'
 				}
 			: undefined;
 	const sport = sportWeek(events);
 	const hardest = (['legs', 'jump', 'upper', 'trunk'] as const).filter((k) => sport.regions[k] === Math.max(2, ...Object.values(sport.regions)));
-	const REGION = { legs: 'legs', jump: 'jumping and sprinting', upper: 'shoulders and upper body', trunk: 'trunk and lower back' };
+	const REGION = { legs: t`legs`, jump: t`jumping and sprinting`, upper: t`shoulders and upper body`, trunk: t`trunk and lower back` };
 
 	const homeDays = [...slots.values()].some((s) => s.place === 'home' || s.place === 'outdoor');
 
@@ -358,22 +380,23 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 
 		let moved: Reason | undefined;
 		if (a.movedFrom !== undefined) {
-			const day = DAY_LONG[a.movedFrom];
+			const day = dayLong(a.movedFrom);
 			const there = slots.get(a.movedFrom);
 			const cause = there ? worstFinding(evaluateSession(there, planned, around)) : undefined;
 			const occupant = plan.assignments.find((o) => o.slotId === there?.id);
 			const occupantTitle = occupant && included.find((r) => r.routine.id === occupant.routineId)?.routine.title;
 			if (cause && there) {
-				moved = { text: `Moved from ${day}: ${shortCause(cause, there, around)}.`, rule: cause.rule };
+				moved = { text: t`Moved from ${day}: ${shortCause(cause, there, around)}.`, rule: cause.rule };
 			} else if (occupantTitle) {
-				moved = { text: `Moved from ${day} to make room for ${cleanTitle(occupantTitle)}.` };
+				moved = { text: t`Moved from ${day} to make room for ${cleanTitle(occupantTitle)}.` };
 			} else if (!there) {
-				moved = { text: `Moved from ${day}, which is not one of your lifting days.` };
+				moved = { text: t`Moved from ${day}, which is not one of your lifting days.` };
 			} else if (there && !fitsPlace(planned.needs, there.place, homeDays)) {
-				const kind = planned.needs === 'gym' ? 'a gym routine' : 'a home routine';
-				moved = { text: `Moved from ${day}: it is ${kind}, and ${day} is ${there.place === 'gym' ? 'a gym' : there.place === 'home' ? 'a home' : 'an outdoor'} day.` };
+				const kind = planned.needs === 'gym' ? t`a gym routine` : t`a home routine`;
+				const dayKind = there.place === 'gym' ? t`a gym day` : there.place === 'home' ? t`a home day` : t`an outdoor day`;
+				moved = { text: t`Moved from ${day}: it is ${kind}, and ${day} is ${dayKind}.` };
 			} else {
-				moved = { text: `Moved from ${day}: the week fits better this way.` };
+				moved = { text: t`Moved from ${day}: the week fits better this way.` };
 			}
 		}
 
@@ -384,7 +407,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			const result = trimExercises(routine.exercises, muscles, p.trims);
 			exercises = result.exercises;
 			const reasons: Reason[] = [
-				...(cause ? [{ text: `Lighter: ${shortCause(cause, slot, around)}.`, rule: cause.rule }] : []),
+				...(cause ? [{ text: lighter(shortCause(cause, slot, around)), rule: cause.rule }] : []),
 				...p.more
 			];
 			trimmed = {
@@ -408,7 +431,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 
 		// Nothing left to do (a leg day inside the first days after a marathon): the session is skipped, and not sent.
 		const skipped = exercises.length === 0;
-		if (trimmed && skipped) trimmed = { ...trimmed, text: `Skip this session: ${trimmed.text.replace(/^Lighter: /, '')} It is all leg work, and none is planned yet.` };
+		if (trimmed && skipped) trimmed = { ...trimmed, text: t`Skip this session: ${trimmed.text.slice(lighter('').length - 1)} It is all leg work, and none is planned yet.` };
 		const short: string[] = [];
 		if (moved) short.push(moved.text);
 		if (trimmed) short.push(trimmed.text);
@@ -422,7 +445,7 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			badge: moved && trimmed ? 'moved, lighter' : moved ? 'moved' : trimmed ? 'lighter' : 'unchanged',
 			short,
 			// Counted from the exercises as they will be sent, so the card and the routine in Hevy agree.
-			load: skipped ? 'Skipped this week' : loadText(trimmed ? { ...planned, ...after(routine, p.trims) } : planned),
+			load: skipped ? t`Skipped this week` : loadText(trimmed ? { ...planned, ...after(routine, p.trims) } : planned),
 			...(moved ? { moved } : {}),
 			...(trimmed ? { trimmed } : {}),
 			notes: a.remaining.map((f) => describeFinding(f, slot, around)),
@@ -434,16 +457,17 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 		// follows the week from one place and the originals are never opened for editing.
 		if (exercises.length > 0) {
 			const card = cards.get(slot.weekday) as LiftCard;
-			const newTitle = copyTitle(slot.weekday, dayLabels(slot.weekday, around).join(' / ') || undefined, routine.title, card.badge);
-			const why = [moved?.text, trimmed?.text, ...(trimmed?.more ?? []).map((r) => r.text)].filter(Boolean).join(' ') || 'Unchanged this week.';
-			const guide = trimmed ? ` Keep your usual weight${p.trims.some((t) => t.kind === 'cap-leg-sets' || t.kind === 'no-failure-sets' || t.kind === 'lighter-week') ? ' and stop every leg set 2–3 reps short of failure' : ''}.` : '';
+			const newTitle = copyTitle(slot.weekday, dayLabels(slot.weekday, around).map(dayCode).join(' / ') || undefined, routine.title, card.badge);
+			const why = [moved?.text, trimmed?.text, ...(trimmed?.more ?? []).map((r) => r.text)].filter(Boolean).join(' ') || t`Unchanged this week.`;
+			const shortOfFailure = p.trims.some((x) => x.kind === 'cap-leg-sets' || x.kind === 'no-failure-sets' || x.kind === 'lighter-week');
+			const guide = trimmed ? ` ${shortOfFailure ? t`Keep your usual weight and stop every leg set 2–3 reps short of failure.` : t`Keep your usual weight.`}` : '';
 			sends.push({
 				routineId: routine.id,
 				originalTitle: routine.title,
 				newTitle,
-				day: DAY_LONG[slot.weekday],
+				day: dayTitle(slot.weekday),
 				changed: card.badge !== 'unchanged',
-				body: toRoutineBody(exercises, newTitle, `Made by Matchweek from "${routine.title.slice(0, 80)}". ${why}${guide}`.slice(0, 900))
+				body: toRoutineBody(exercises, newTitle, `${t`Made by Matchweek from "${routine.title.slice(0, 80)}".`} ${why}${guide}`.slice(0, 900))
 			});
 		}
 	}
@@ -454,41 +478,42 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 	for (const p of placed) {
 		const slot = slotById.get(p.a.slotId) as LiftSlot;
 		const name = cleanTitle(p.routine.title);
-		if (!fitsPlace(p.planned.needs, slot.place, hasHomeDays)) problems.push(`${name} needs equipment that ${DAY_LONG[slot.weekday]} does not have.`);
+		if (!fitsPlace(p.planned.needs, slot.place, hasHomeDays)) problems.push(t`${name} needs equipment that ${dayLong(slot.weekday)} does not have.`);
 		const ownDay = p.planned.plannedDay !== undefined && [...slots.values()].some((s) => s.weekday === p.planned.plannedDay && fitsPlace(p.planned.needs, s.place, hasHomeDays));
 		if (ownDay && p.a.movedFrom !== undefined) {
 			// A session leaves its day only for a day where, as it is sent, nothing objects; and if it was cut there, its own day would have cut more.
-			if (p.a.remaining.some((f) => f.severity !== 'note')) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]}, where a rule objects to it.`);
+			if (p.a.remaining.some((f) => f.severity !== 'note')) problems.push(t`${name} was moved to ${dayLong(slot.weekday)}, where a rule objects to it.`);
 			const home = [...slots.values()].find((s) => s.weekday === p.planned.plannedDay) as LiftSlot;
 			const there = evaluateSession(home, p.planned, around);
 			const cutThere = p.planned.totalSets - applyTrims(p.planned, trimsFor(p.planned, there, (after) => evaluateSession(home, after, around))).totalSets;
-			if (p.a.removedSets > 0 && p.a.removedSets >= cutThere) problems.push(`${name} was moved to ${DAY_LONG[slot.weekday]} and cut more than on its own day.`);
+			if (p.a.removedSets > 0 && p.a.removedSets >= cutThere) problems.push(t`${name} was moved to ${dayLong(slot.weekday)} and cut more than on its own day.`);
 		}
 		const result = trimExercises(p.routine.exercises, muscles, p.trims);
 		for (const c of result.changes) {
-			if (c.after > c.before) problems.push(`${name}: ${c.title} gained sets.`);
-			if (c.after === 1 && c.before > 1) problems.push(`${name}: ${c.title} was left with one set.`);
+			if (c.after > c.before) problems.push(t`${name}: ${c.title} gained sets.`);
+			if (c.after === 1 && c.before > 1) problems.push(t`${name}: ${c.title} was left with one set.`);
 		}
 	}
 
 	const freeDay = (slot: LiftSlot) => {
 		const waiting = plan.unassigned.length > 0;
-		const kind = slot.place === 'gym' ? 'gym' : slot.place === 'home' ? 'home' : slot.place === 'outdoor' ? 'bodyweight' : '';
+		const kind = slot.place === 'gym' ? t`gym` : slot.place === 'home' ? t`home` : slot.place === 'outdoor' ? t`bodyweight` : '';
 		return {
 			minute: slot.startMinute,
 			...(slot.place ? { place: slot.place } : {}),
 			reason: !kind
-				? 'No routine left to place.'
+				? t`No routine left to place.`
 				: !included.some((r) => fitsPlace(r.planned.needs, slot.place, true))
-					? `No ${kind} routine yet.`
+					? t`No ${kind} routine yet.`
 					: waiting
-						? `No ${kind} routine fits here this week.`
-						: `No ${kind} routine left to place.`
+						? t`No ${kind} routine fits here this week.`
+						: t`No ${kind} routine left to place.`
 		};
 	};
 
 	const sportsCompeting = new Set(around.filter((e) => e.kind === 'match').map((e) => e.sport)).size;
-	const days: DayView[] = DAY_LONG.map((name, d) => {
+	const days: DayView[] = DAY_LONG.map((_, d) => {
+		const name = dayTitle(d);
 		const weekday = d as Weekday;
 		const lift = cards.get(weekday);
 		return {
@@ -513,16 +538,15 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 
 	const anySlot = [...slots.values()][0];
 	// Said in the open: which days of this week take a full leg session at the usual hour, if any.
-	const list = (names: string[]) => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`);
 	const legRoom =
 		events.some((e) => e.kind === 'match') && included.some((r) => r.planned.lowerLoad === 'hard' || r.planned.lowerLoad === 'high') && anySlot
 			? plan.openLegDays.length
-				? `A full leg session fits this week on ${list(plan.openLegDays.map((d) => DAY_LONG[d]))}, at ${clock(anySlot.startMinute)}.`
-				: 'No day this week takes a full leg session without breaking a rule, so a leg day is kept short.'
+				? t`A full leg session fits this week on ${listOf(plan.openLegDays.map((d) => dayLong(d)))}, at ${clock(anySlot.startMinute)}.`
+				: t`No day this week takes a full leg session without breaking a rule, so a leg day is kept short.`
 			: undefined;
 	return {
 		days,
-		range: now > 0 ? `${DAY_LONG[0].slice(0, 3)} ${shortDate(thisWeek.dates[0], thisWeek.dates[0].slice(0, 7) !== thisWeek.dates[6].slice(0, 7))} – ${DAY_LONG[6].slice(0, 3)} ${shortDate(thisWeek.dates[6])}` : '',
+		range: now > 0 ? `${dayShort(0)} ${shortDate(thisWeek.dates[0], thisWeek.dates[0].slice(0, 7) !== thisWeek.dates[6].slice(0, 7))} – ${dayShort(6)} ${shortDate(thisWeek.dates[6])}` : '',
 		outside: outsideNotes(schedule.events, around, thisWeek.dates),
 		sports: [...new Set(schedule.events.map((e) => e.sport))],
 		next,
@@ -539,26 +563,27 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 				title: cleanTitle(routine.title),
 				reason:
 					slots.size === 0
-						? 'No lifting days are known yet.'
+						? t`No lifting days are known yet.`
 						: guessedDays
-							? 'Left for next week: it does not fit this week without breaking a rule.'
-						: `Left for next week: ${included.length} routines, ${slots.size} lifting day${slots.size === 1 ? '' : 's'}. ${
-								recent ? 'You did this one most recently.' : 'The others fit around this week\'s sport better.'
+							? t`Left for next week: it does not fit this week without breaking a rule.`
+						: `${slots.size === 1 ? t`Left for next week: ${included.length} routines, 1 lifting day.` : t`Left for next week: ${included.length} routines, ${slots.size} lifting days.`} ${
+								recent ? t`You did this one most recently.` : t`The others fit around this week's sport better.`
 							}`
 			};
 		}),
 		heads: plan.backToBack.map(([a, b, area]) => {
-			const first = DAY_LONG[(slotById.get(a) as LiftSlot).weekday];
-			const second = DAY_LONG[(slotById.get(b) as LiftSlot).weekday];
-			return `${area.charAt(0).toUpperCase()}${area.slice(1)} is trained on ${first} and again on ${second}. No other arrangement avoids it without breaking a match rule.`;
+			const first = dayLong((slotById.get(a) as LiftSlot).weekday);
+			const second = dayLong((slotById.get(b) as LiftSlot).weekday);
+			const part = areaWord(area);
+			return t`${part.charAt(0).toUpperCase()}${part.slice(1)} is trained on ${first} and again on ${second}. No other arrangement avoids it without breaking a match rule.`;
 		}),
 		weekNotes: anySlot ? plan.weekFindings.map((f) => describeFinding(f, anySlot, around)) : [],
-		routines: read.map((r) => ({ id: r.routine.id, title: r.routine.title || 'Untitled routine', auto: r.auto, needs: r.needs })),
+		routines: read.map((r) => ({ id: r.routine.id, title: r.routine.title || untitled(), auto: r.auto, needs: r.needs })),
 		...(legRoom ? { legRoom } : {}),
 		problems,
 		load: {
 			weeks: report.weeks.map((w, i) => ({
-				label: i === report.weeks.length - 1 ? 'last week' : `${report.weeks.length - i} weeks ago`,
+				label: i === report.weeks.length - 1 ? t`last week` : t`${report.weeks.length - i} weeks ago`,
 				legs: w.legs,
 				upper: w.upper
 			})),
@@ -569,9 +594,9 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			lighterOn,
 			...(sport.sessions
 				? {
-						sport: `Sport this week: ${sport.sessions} session${sport.sessions === 1 ? '' : 's'}, about ${sport.minutes} min${
-							hardest.length ? `, hardest on ${hardest.map((k) => REGION[k]).join('; ')}` : ''
-						}. An estimate, never added to your gym load.`
+						sport: `${sport.sessions === 1 ? t`Sport this week: 1 session, about ${sport.minutes} min` : t`Sport this week: ${sport.sessions} sessions, about ${sport.minutes} min`}${
+							hardest.length ? t`, hardest on ${hardest.map((k) => REGION[k]).join('; ')}` : ''
+						}. ${t`An estimate, never added to your gym load.`}`
 					}
 				: {})
 		},
@@ -599,7 +624,7 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[]; 
 	const all = sessions.flatMap((s) => s.titles);
 
 	if (plays('football', 'fiveaside')) {
-		const missing = [NORDIC.test(all.join('|')) ? '' : 'Nordic hamstring curl', COPENHAGEN.test(all.join('|')) ? '' : 'Copenhagen plank'].filter(Boolean);
+		const missing = [NORDIC.test(all.join('|')) ? '' : t`Nordic hamstring curl`, COPENHAGEN.test(all.join('|')) ? '' : t`Copenhagen plank`].filter(Boolean);
 		if (missing.length) {
 			// Nordics leave the hamstrings sore: never the day of a match or the three days before it (R13).
 			const matches = events.filter((e) => e.kind === 'match');
@@ -614,13 +639,15 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[]; 
 			const days = open.length ? daysToNext(best.weekday) : 0;
 			const where =
 				matches.length === 0
-					? `Any lifting day works, for example ${DAY_LONG[best.weekday]}.`
+					? t`Any lifting day works, for example ${dayLong(best.weekday)}.`
 					: days >= 4
-						? `Best day: ${DAY_LONG[best.weekday]}, ${days === 7 ? 'a full week' : `${days} days`} before your next match.`
-						: 'No good day this week: every lifting day is within three days of a match, within a day after one, or already cut down for one. Leave it for a quieter week.';
+						? days === 7
+							? t`Best day: ${dayLong(best.weekday)}, a full week before your next match.`
+							: t`Best day: ${dayLong(best.weekday)}, ${days} days before your next match.`
+						: t`No good day this week: every lifting day is within three days of a match, within a day after one, or already cut down for one. Leave it for a quieter week.`;
 			out.push({
-				short: `Once a week: ${missing.join(' and ')}.`,
-				text: `Not in this week's sessions. In trials with footballers, teams that did ${missing.length === 2 ? 'these exercises' : 'this exercise'} about once a week in season had fewer hamstring and groin injuries. That is a finding about the exercise in those teams, not a promise for you, and not something this schedule has been tested for. ${where}`,
+				short: t`Once a week: ${listOf(missing)}.`,
+				text: `${missing.length === 2 ? t`Not in this week's sessions. In trials with footballers, teams that did these exercises about once a week in season had fewer hamstring and groin injuries. That is a finding about the exercise in those teams, not a promise for you, and not something this schedule has been tested for.` : t`Not in this week's sessions. In trials with footballers, teams that did this exercise about once a week in season had fewer hamstring and groin injuries. That is a finding about the exercise in those teams, not a promise for you, and not something this schedule has been tested for.`} ${where}`,
 				rule: 'R13'
 			});
 		}
@@ -628,14 +655,14 @@ function preventionFor(sessions: readonly { weekday: Weekday; titles: string[]; 
 	if (plays('volleyball', 'padel', 'handball', 'swimming', 'tennis')) {
 		const n = sessions.filter((s) => s.titles.some((t) => CUFF.test(t))).length;
 		if (n < 2) {
-			const inWeek = `It is in ${n === 0 ? 'none' : 'one'} of your sessions this week.`;
+			const inWeek = n === 0 ? t`It is in none of your sessions this week.` : t`It is in one of your sessions this week.`;
 			out.push({
-				short: 'Two to three times a week: shoulder external-rotation work.',
+				short: t`Two to three times a week: shoulder external-rotation work.`,
 				text: plays('swimming')
-					? `${inWeek} In swimmers, band or light-weight work for the external rotators and shoulder blades two to three times a week kept rotator strength in balance over a season. It is strength work: no trial shows it lowers injuries.`
+					? `${inWeek} ${t`In swimmers, band or light-weight work for the external rotators and shoulder blades two to three times a week kept rotator strength in balance over a season. It is strength work: no trial shows it lowers injuries.`}`
 					: plays('tennis')
-						? `${inWeek} In tennis players, a few weeks of band and light-dumbbell rotator work raised rotator strength and serve speed. Said as support for the serve: no tennis trial shows it prevents injury.`
-						: `${inWeek} Two to three times a week is the dose from the one injury trial, in handball players; for other hitting sports it is carried over, not tested.`,
+						? `${inWeek} ${t`In tennis players, a few weeks of band and light-dumbbell rotator work raised rotator strength and serve speed. Said as support for the serve: no tennis trial shows it prevents injury.`}`
+						: `${inWeek} ${t`Two to three times a week is the dose from the one injury trial, in handball players; for other hitting sports it is carried over, not tested.`}`,
 				rule: 'R15'
 			});
 		}
@@ -653,7 +680,7 @@ export function dayLabels(weekday: Weekday, events: readonly SportEvent[], withS
 	const at = (direction: 'before' | 'after', days: number) =>
 		matches
 			.filter((m) => dayGap({ weekday }, m, direction) === days)
-			.map((m) => `${matchDayLabel({ weekday }, m, direction)}${withSport ? ` ${profileOf(m).label.split(' (')[0].split(' /')[0].toLowerCase()}` : ''}`);
+			.map((m) => `${matchDayLabel({ weekday }, m, direction)}${withSport ? ` ${m.sport === 'other' ? profileOf(m).label.toLowerCase() : sportWord(m.sport)}` : ''}`);
 	const near = [...at('after', 1), ...at('before', 0), ...at('before', 1)];
 	const labels = near.length ? near : [...at('before', 2), ...at('after', 2)].slice(0, 1);
 	return [...new Set(labels)];
@@ -670,16 +697,17 @@ function outsideNotes(all: readonly SportEvent[], around: readonly SportEvent[],
 			if (e.kind !== 'match' || !loadsLegs(e)) continue;
 			const gap = hoursAfter(e);
 			const opens = eventEnd(e) + gap.conflict * 60;
-			const when = e.week === -1 ? `Last ${DAY_LONG[e.weekday]}'s ${what} (${shortDate(e.date)})` : `Your ${what} on ${shortDate(e.date)}`;
+			const when = e.week === -1 ? t`Last ${dayLong(e.weekday)}'s ${what} (${shortDate(e.date)})` : t`Your ${what} on ${shortDate(e.date)}`;
 			if (opens > 0) {
 				const day = Math.floor(opens / 1440);
-				out.push(`${when} still counts: until ${day > 6 ? 'after this week' : DAY_LONG[day]} leg sessions are kept short (up to 4 sets, none to failure)${eventEnd(e) + noLegHoursAfter(e) * 60 > 1440 ? ', and the first three days after the race have no leg work at all' : ''}.`);
+				const noLegs = eventEnd(e) + noLegHoursAfter(e) * 60 > 1440 ? t`, and the first three days after the race have no leg work at all` : '';
+				out.push(`${day > 6 ? t`${when} still counts: until after this week leg sessions are kept short (up to 4 sets, none to failure)` : t`${when} still counts: until ${dayLong(day)} leg sessions are kept short (up to 4 sets, none to failure)`}${noLegs}.`);
 			} else if (eventEnd(e) + gap.caution * 60 > 0) {
 				// The second week after a marathon: leg work is allowed again, kept short.
-				out.push(`${when} still counts: this is the second week after it, so a leg session is at most a moderate one (up to 7 sets, none to failure).`);
+				out.push(t`${when} still counts: this is the second week after it, so a leg session is at most a moderate one (up to 7 sets, none to failure).`);
 			}
 		} else if (e.kind === 'match' && loadsLegs(e) && e.weekday <= 2) {
-			out.push(`Next ${DAY_LONG[e.weekday]}'s ${what} (${shortDate(e.date)}) already counts: the last days of this week are planned as the days before it.`);
+			out.push(t`Next ${dayLong(e.weekday)}'s ${what} (${shortDate(e.date)}) already counts: the last days of this week are planned as the days before it.`);
 		}
 	}
 	const counted = new Set(around.map((e) => e.id));
@@ -689,7 +717,8 @@ function outsideNotes(all: readonly SportEvent[], around: readonly SportEvent[],
 		if (near && counted.has(e.id) && near.kind === 'match' && loadsLegs(near) && near.weekday <= 2) continue;
 		// A big one within two weeks already tapers this week's lifting: say so instead of "not yet".
 		const tapering = e.key === true && (Date.parse(e.date) - Date.parse(dates[6])) / DAY_MS < TAPER_DAYS;
-		out.push(`Your ${eventLabel(e, e.kind).toLowerCase()} on ${shortDate(e.date)} is ${tapering ? 'after this week, and its taper has started: lifting is already lighter' : 'not in this week yet'}.`);
+		const what = eventLabel(e, e.kind).toLowerCase();
+		out.push(tapering ? t`Your ${what} on ${shortDate(e.date)} is after this week, and its taper has started: lifting is already lighter.` : t`Your ${what} on ${shortDate(e.date)} is not in this week yet.`);
 	}
 	return out;
 }

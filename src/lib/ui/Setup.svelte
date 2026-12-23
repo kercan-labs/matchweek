@@ -1,8 +1,10 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
-	import { DISTANCES, profileOf } from '../engine/sports';
+	import { DISTANCES, eventLabel, profileOf } from '../engine/sports';
+	import { dayEvery, dayShort, dayTitle, listOf, t } from '../i18n';
+	import { competitionWord, distanceLabel, placeWord, sportLabel, sportShort, trainingWord } from '../words';
 	import type { Distance, LowerLoad, Needs, Place, Sport, Weekday } from '../engine/types';
-	import { clock, DAY_LONG, parseClock, SPORT_LABEL, SPORTS, type Schedule } from '../schedule';
+	import { clock, DAY_LONG, parseClock, SPORTS, type Schedule } from '../schedule';
 	import Glyph from './Glyph.svelte';
 
 	let {
@@ -76,11 +78,13 @@
 	const ONE_DATE: Sport[] = ['running', 'cycling', 'swimming', 'grappling'];
 	const newId = () => Math.random().toString(36).slice(2, 10);
 	const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
-	const LEVEL = ['none', 'low', 'moderate', 'high'];
-	const REGION = { legs: 'Legs', upper: 'Shoulders, upper body', trunk: 'Trunk, lower back', jump: 'Jumping, sprinting' } as const;
-	const PLACE: Record<Place, string> = { gym: 'Gym', home: 'Home', outdoor: 'Outdoor' };
-	const NEEDS: Record<Needs, string> = { gym: 'gym equipment', home: 'home equipment', body: 'bodyweight only' };
-	const LOAD: Record<LowerLoad, string> = { none: 'no legs', light: 'light legs', hard: 'hard legs', high: 'high-volume legs' };
+	const LEVEL = [t`none`, t`low`, t`moderate`, t`high`];
+	const REGION = { legs: t`Legs`, upper: t`Shoulders, upper body`, trunk: t`Trunk, lower back`, jump: t`Jumping, sprinting` } as const;
+	const PLACES: Place[] = ['gym', 'home', 'outdoor'];
+	const NEEDS: Record<Needs, string> = { gym: t`Needs gym equipment`, home: t`Needs home equipment`, body: t`Needs bodyweight only` };
+	const LOAD: Record<LowerLoad, string> = { none: t`Read as no legs`, light: t`Read as light legs`, hard: t`Read as hard legs`, high: t`Read as high-volume legs` };
+	const PLACE_KIND: Record<string, string> = { home: t`home`, gym: t`gym` };
+	const orList = (items: string[]) => items.join(t` or `);
 
 	/** The sport cards are shown first, and again each time another session is added. */
 	let picking = $state(initial.schedule.events.length === 0);
@@ -126,8 +130,8 @@
 	}
 </script>
 
-<ol class="steps" aria-label="Setup steps">
-	{#each ['Your sport', 'Lifting days', 'Generate'] as name, i (name)}
+<ol class="steps" aria-label={t`Setup steps`}>
+	{#each [t`Your sport`, t`Lifting days`, t`Generate`] as name, i (name)}
 		<li aria-current={step === i + 1 ? 'step' : undefined} class={[step > i + 1 && 'done']}>
 			<button type="button" class="stepbtn" disabled={i + 1 > reached} onclick={() => go(i + 1)}><span class="num">{i + 1}</span> {name}</button>
 		</li>
@@ -136,42 +140,42 @@
 
 {#if step === 1}
 	<section class="setup" aria-labelledby="s1">
-		<h2 id="s1">When do you play, race or compete?</h2>
-		<p class="muted">{events.length ? 'Your matches and practices in a normal week.' : 'Start with your sport. You can add more than one.'}</p>
+		<h2 id="s1">{t`When do you play, race or compete?`}</h2>
+		<p class="muted">{events.length ? t`Your matches and practices in a normal week.` : t`Start with your sport. You can add more than one.`}</p>
 		{#each events as event, i (event.id)}
 			{const words = $derived(profileOf(event))}
 			<fieldset class="row-card">
-				<legend class="visually-hidden">Session {i + 1}</legend>
+				<legend class="visually-hidden">{t`Session ${i + 1}`}</legend>
 				<div class="row-head">
 					<span class="tile sport" aria-hidden="true"><Glyph name={event.sport} /></span>
 					<span class="name">
-						<strong>{event.sport === 'other' && event.name?.trim() ? event.name : SPORT_LABEL[event.sport].split(' (')[0]} {event.kind === 'match' ? words.competition : words.training}</strong>
-						<span class="muted small">{event.date ?? `${DAY_LONG[event.weekday]}s`} · {clock(event.startMinute)}</span>
+						<strong>{eventLabel(event, event.kind)}</strong>
+						<span class="muted small">{event.date ?? cap(dayEvery(event.weekday))} · {clock(event.startMinute)}</span>
 					</span>
-					<button type="button" class="link remove" onclick={() => events.splice(i, 1)}>Remove</button>
+					<button type="button" class="link remove" onclick={() => events.splice(i, 1)}>{t`Remove`}</button>
 				</div>
-				<label>Sport
+				<label>{t`Sport`}
 					<select bind:value={event.sport}>
-						{#each SPORTS as s (s)}<option value={s}>{SPORT_LABEL[s]}</option>{/each}
+						{#each SPORTS as s (s)}<option value={s}>{sportLabel(s)}</option>{/each}
 					</select>
 				</label>
-				<label>Type
+				<label>{t`Type`}
 					<select bind:value={event.kind}>
-						<option value="match">{cap(words.competition)}</option>
-						<option value="practice">{cap(words.training)}</option>
+						<option value="match">{cap(competitionWord(words.competition))}</option>
+						<option value="practice">{cap(trainingWord(words.training))}</option>
 					</select>
 				</label>
-				<label>Repeats
+				<label>{t`Repeats`}
 					<select
 						value={event.date ? 'once' : 'weekly'}
 						onchange={(e) => (event.date = e.currentTarget.value === 'once' ? iso(nextOccurrence(event.weekday, event.startMinute)) : undefined)}
 					>
-						<option value="weekly">Weekly</option>
-						<option value="once">One date</option>
+						<option value="weekly">{t`Weekly`}</option>
+						<option value="once">{t`One date`}</option>
 					</select>
 				</label>
 				{#if event.date}
-					<label>Date
+					<label>{t`Date`}
 						<input
 							type="date"
 							required
@@ -184,40 +188,40 @@
 						/>
 					</label>
 				{:else}
-					<label>Day
+					<label>{t`Day`}
 						<select value={event.weekday} onchange={(e) => (event.weekday = Number(e.currentTarget.value) as Weekday)}>
-							{#each DAY_LONG as d, n (d)}<option value={n}>{d}</option>{/each}
+							{#each DAY_LONG as d, n (d)}<option value={n}>{dayTitle(n)}</option>{/each}
 						</select>
 					</label>
 				{/if}
-				<label>Starts
+				<label>{t`Starts`}
 					<input type="time" required value={clock(event.startMinute)} onchange={(e) => (event.startMinute = parseClock(e.currentTarget.value) ?? event.startMinute)} />
 				</label>
 				{#if event.sport === 'tennis'}
-					<label>Format
+					<label>{t`Format`}
 						<select value={event.doubles ? 'doubles' : 'singles'} onchange={(e) => (event.doubles = e.currentTarget.value === 'doubles' ? true : undefined)}>
-							<option value="singles">Singles</option>
-							<option value="doubles">Doubles (lighter)</option>
+							<option value="singles">{t`Singles`}</option>
+							<option value="doubles">{t`Doubles (lighter)`}</option>
 						</select>
 					</label>
 				{/if}
 				{#if event.sport === 'cycling' && event.kind === 'match'}
-					<label>Race type
+					<label>{t`Race type`}
 						<select value={event.sprint ? 'sprint' : 'steady'} onchange={(e) => (event.sprint = e.currentTarget.value === 'sprint' ? true : undefined)}>
-							<option value="steady">Road race, time trial or sportive</option>
-							<option value="sprint">Criterium, track or mountain bike (sprint-heavy)</option>
+							<option value="steady">{t`Road race, time trial or sportive`}</option>
+							<option value="sprint">{t`Criterium, track or mountain bike (sprint-heavy)`}</option>
 						</select>
 					</label>
 				{/if}
 				{#if event.sport === 'running' && event.kind === 'match'}
-					<label>Distance
+					<label>{t`Distance`}
 						<select value={event.distance ?? ''} onchange={(e) => (event.distance = (e.currentTarget.value || undefined) as Distance | undefined)}>
-							<option value="">Other or not sure</option>
-							{#each Object.entries(DISTANCES) as [value, d] (value)}<option {value}>{d.label}</option>{/each}
+							<option value="">{t`Other or not sure`}</option>
+							{#each Object.keys(DISTANCES) as value (value)}<option {value}>{distanceLabel(value as Distance)}</option>{/each}
 						</select>
 					</label>
 				{/if}
-				<label>{event.sport === 'running' && event.kind === 'match' ? 'Finish time (min)' : 'Length (min)'}
+				<label>{event.sport === 'running' && event.kind === 'match' ? t`Finish time (min)` : t`Length (min)`}
 					<input
 						type="number"
 						inputmode="numeric"
@@ -229,14 +233,14 @@
 					/>
 				</label>
 				{#if event.kind === 'practice'}
-					<label>Effort
+					<label>{t`Effort`}
 						<select value={event.easy ? 'easy' : 'hard'} onchange={(e) => (event.easy = e.currentTarget.value === 'easy' ? true : undefined)}>
-							<option value="hard">{words.dayWord === 'race day' ? 'Hard (intervals, tempo, long)' : 'Hard'}</option>
-							<option value="easy">Easy (no limit on lifting)</option>
+							<option value="hard">{words.dayWord === 'race day' ? t`Hard (intervals, tempo, long)` : t`Hard`}</option>
+							<option value="easy">{t`Easy (no limit on lifting)`}</option>
 						</select>
 					</label>
 				{:else}
-					<label class="wide">How much does it matter?
+					<label class="wide">{t`How much does it matter?`}
 						<select
 							value={event.big ? 'big' : event.through ? 'through' : 'normal'}
 							onchange={(e) => {
@@ -244,34 +248,34 @@
 								event.through = e.currentTarget.value === 'through' ? true : undefined;
 							}}
 						>
-							<option value="normal">A normal {words.competition}</option>
-							<option value="big">{event.date ? `My main ${words.competition}: taper before it` : 'My next one is the main one: taper before it'}</option>
-							<option value="through">Low-key: I train through it</option>
+							<option value="normal">{words.competition === 'match' ? t`A normal match` : words.competition === 'race' ? t`A normal race` : t`A normal competition`}</option>
+							<option value="big">{event.date ? (words.competition === 'match' ? t`My main match: taper before it` : words.competition === 'race' ? t`My main race: taper before it` : t`My main competition: taper before it`) : t`My next one is the main one: taper before it`}</option>
+							<option value="through">{t`Low-key: I train through it`}</option>
 						</select>
-						{#if event.big}<small>{event.date ? 'Lifting in the two weeks before it is cut to about half the sets, same weight.' : 'Until then, lifting is cut to about half the sets, same weight.'}</small>{/if}
-						{#if event.through}<small>Lifting before it is planned as before a hard practice. What it costs your legs afterwards still counts.</small>{/if}
+						{#if event.big}<small>{event.date ? t`Lifting in the two weeks before it is cut to about half the sets, same weight.` : t`Until then, lifting is cut to about half the sets, same weight.`}</small>{/if}
+						{#if event.through}<small>{t`Lifting before it is planned as before a hard practice. What it costs your legs afterwards still counts.`}</small>{/if}
 					</label>
 					{#if event.sport === 'volleyball'}
-						<label>Your position
+						<label>{t`Your position`}
 							<select value={event.role ?? 'hitter'} onchange={(e) => (event.role = e.currentTarget.value === 'hitter' ? undefined : (e.currentTarget.value as 'setter' | 'libero'))}>
-								<option value="hitter">Hitter or blocker</option>
-								<option value="setter">Setter (less hitting)</option>
-								<option value="libero">Libero (no hitting)</option>
+								<option value="hitter">{t`Hitter or blocker`}</option>
+								<option value="setter">{t`Setter (less hitting)`}</option>
+								<option value="libero">{t`Libero (no hitting)`}</option>
 							</select>
 						</label>
 					{/if}
 					{#if ['padel', 'tennis', 'volleyball'].includes(event.sport)}
-						<p class="muted small wide">A tournament day? Add each match, or enter the total playing time as the length: several matches in a day count as one long one.</p>
+						<p class="muted small wide">{t`A tournament day? Add each match, or enter the total playing time as the length: several matches in a day count as one long one.`}</p>
 					{/if}
 					{#if event.sport === 'running' && !event.date && ['half', 'marathon', 'ultra'].includes(event.distance ?? '')}
-						<p class="banner warn wide" role="status">This is entered as a race <strong>every week</strong>. If it is one race, set "Repeats" to "One date": otherwise every week is planned as the week of the race.</p>
+						<p class="banner warn wide" role="status">{t`This is entered as a race every week. If it is one race, set "Repeats" to "One date": otherwise every week is planned as the week of the race.`}</p>
 					{/if}
 				{/if}
 				{#if event.sport === 'other'}
-					<label>What is it called? (optional)
-						<input type="text" maxlength="30" placeholder="e.g. Rugby" value={event.name ?? ''} oninput={(e) => (event.name = e.currentTarget.value)} />
+					<label>{t`What is it called? (optional)`}
+						<input type="text" maxlength="30" placeholder={t`e.g. Rugby`} value={event.name ?? ''} oninput={(e) => (event.name = e.currentTarget.value)} />
 					</label>
-					<p class="muted levels-head">How hard does it load each area? The plan uses these four answers, not the name. As a guide, "high" is: legs like football, shoulder like swimming or throwing, trunk like wrestling, jumping and sprinting like basketball or volleyball. No study has measured recovery for a sport you describe yourself, so adjust the levels if the plan does not match how you feel after playing.</p>
+					<p class="muted levels-head">{t`How hard does it load each area? The plan uses these four answers, not the name. As a guide, "high" is: legs like football, shoulder like swimming or throwing, trunk like wrestling, jumping and sprinting like basketball or volleyball. No study has measured recovery for a sport you describe yourself, so adjust the levels if the plan does not match how you feel after playing.`}</p>
 					<div class="levels">
 						{#each ['legs', 'upper', 'trunk', 'jump'] as const as key (key)}
 							<label>{REGION[key]}
@@ -286,40 +290,40 @@
 		{/each}
 		{#if picking}
 			<fieldset class="picker">
-				<legend>Pick a sport</legend>
+				<legend>{t`Pick a sport`}</legend>
 				<div class="sport-grid">
 					{#each SPORTS as s (s)}
-						<button type="button" class="sport-card" aria-label={SPORT_LABEL[s]} onclick={() => addEvent(s)}><span class="tile sport" aria-hidden="true"><Glyph name={s} /></span>{SPORT_LABEL[s].split(' (')[0]}</button>
+						<button type="button" class="sport-card" aria-label={sportLabel(s)} onclick={() => addEvent(s)}><span class="tile sport" aria-hidden="true"><Glyph name={s} /></span>{sportShort(s)}</button>
 					{/each}
 				</div>
-				{#if events.length}<button type="button" class="link" onclick={() => (picking = false)}>Cancel</button>{/if}
+				{#if events.length}<button type="button" class="link" onclick={() => (picking = false)}>{t`Cancel`}</button>{/if}
 			</fieldset>
 		{:else if events.length < 14}
-			<p><button type="button" class="secondary" onclick={() => (picking = true)}>+ Add a match or practice</button></p>
+			<p><button type="button" class="secondary" onclick={() => (picking = true)}>{t`+ Add a match or practice`}</button></p>
 		{/if}
 		<div class="actions">
-			<button type="button" class="primary" onclick={() => go(2)}>Next: lifting days</button>
-			{#if oncancel}<button type="button" class="link" onclick={oncancel}>Cancel</button>{/if}
+			<button type="button" class="primary" onclick={() => go(2)}>{t`Next: lifting days`}</button>
+			{#if oncancel}<button type="button" class="link" onclick={oncancel}>{t`Cancel`}</button>{/if}
 		</div>
 	</section>
 {:else if step === 2}
 	<section class="setup" aria-labelledby="s2">
-		<h2 id="s2">When and where do you lift?</h2>
-		<p class="muted">Tick the days you lift. {#if !fromSlots && suggested.length}Some are ticked from your Hevy history.{/if}</p>
-		<div class="day-row head" aria-hidden="true"><span>Day</span><span>Start</span><span>Place</span></div>
+		<h2 id="s2">{t`When and where do you lift?`}</h2>
+		<p class="muted">{t`Tick the days you lift.`} {#if !fromSlots && suggested.length}{t`Some are ticked from your Hevy history.`}{/if}</p>
+		<div class="day-row head" aria-hidden="true"><span>{t`Day`}</span><span>{t`Start`}</span><span>{t`Place`}</span></div>
 		{#each days as day, d (d)}
 			<div class={['day-row', day.on && 'on']}>
-				<label class="check"><input type="checkbox" bind:checked={day.on} /> <span>{DAY_LONG[d]}</span></label>
+				<label class="check"><input type="checkbox" bind:checked={day.on} /> <span>{dayTitle(d)}</span></label>
 				{#if day.on}
-					<label><span class="visually-hidden">{DAY_LONG[d]} start time</span><input type="time" required bind:value={day.time} /></label>
+					<label><span class="visually-hidden">{t`${dayTitle(d)} start time`}</span><input type="time" required bind:value={day.time} /></label>
 					<label>
-						<span class="visually-hidden">{DAY_LONG[d]} place</span>
+						<span class="visually-hidden">{t`${dayTitle(d)} place`}</span>
 						<select bind:value={day.place}>
-							{#each Object.entries(PLACE) as [value, name] (value)}<option {value}>{name}</option>{/each}
+							{#each PLACES as value (value)}<option {value}>{placeWord(value)}</option>{/each}
 						</select>
 					</label>
 				{:else}
-					<span class="muted">Rest</span>
+					<span class="muted">{t`Rest`}</span>
 				{/if}
 			</div>
 		{/each}
@@ -327,20 +331,20 @@
 		{#if routines.length}
 			{#if unusedPlaces.length}
 			<p class="banner warn" role="status">
-				None of your routines is set for {unusedPlaces.join(' or ')}, so those days will be empty. Change a routine below, or switch those days.
+				{t`None of your routines is set for ${orList(unusedPlaces.map((p) => PLACE_KIND[p]))}, so those days will be empty. Change a routine below, or switch those days.`}
 				{#if unusedPlaces.includes('home')}
-					<button type="button" class="secondary" onclick={() => days.forEach((d) => d.on && d.place !== 'gym' && (d.place = 'gym'))}>Use the gym on those days</button>
+					<button type="button" class="secondary" onclick={() => days.forEach((d) => d.on && d.place !== 'gym' && (d.place = 'gym'))}>{t`Use the gym on those days`}</button>
 				{/if}
 			</p>
 		{/if}
 		<details class="panel" open={unusedPlaces.length > 0}>
-				<summary>Your routines: gym or home ({routines.length})</summary>
-				<p class="muted">Read from each exercise's muscle group, sets, weight and equipment, never from the routine's name. Correct one only if it is wrong.</p>
+				<summary>{t`Your routines: gym or home (${routines.length})`}</summary>
+				<p class="muted">{t`Read from each exercise's muscle group, sets, weight and equipment, never from the routine's name. Correct one only if it is wrong.`}</p>
 				<ul class="routines">
 					{#each routines as r (r.id)}
 						<li>
 							<span>{r.title}</span>
-							<label><span class="visually-hidden">Equipment for {r.title}</span>
+							<label><span class="visually-hidden">{t`Equipment for ${r.title}`}</span>
 								<select
 									value={places[r.id] ?? 'auto'}
 									onchange={(e) => {
@@ -348,13 +352,13 @@
 										else places[r.id] = e.currentTarget.value as Needs;
 									}}
 								>
-									<option value="auto">Needs {NEEDS[r.needs]}</option>
-									<option value="gym">Set: gym equipment</option>
-									<option value="home">Set: home equipment</option>
-									<option value="body">Set: bodyweight only</option>
+									<option value="auto">{NEEDS[r.needs]}</option>
+									<option value="gym">{t`Set: gym equipment`}</option>
+									<option value="home">{t`Set: home equipment`}</option>
+									<option value="body">{t`Set: bodyweight only`}</option>
 								</select>
 							</label>
-							<label><span class="visually-hidden">Leg load for {r.title}</span>
+							<label><span class="visually-hidden">{t`Leg load for ${r.title}`}</span>
 								<select
 									value={overrides[r.id] ?? 'auto'}
 									onchange={(e) => {
@@ -362,11 +366,11 @@
 										else overrides[r.id] = e.currentTarget.value as LowerLoad;
 									}}
 								>
-									<option value="auto">Read as {LOAD[r.auto]}</option>
-									<option value="none">Set: no legs</option>
-									<option value="light">Set: light legs</option>
-									<option value="hard">Set: hard legs</option>
-									<option value="high">Set: high-volume legs</option>
+									<option value="auto">{LOAD[r.auto]}</option>
+									<option value="none">{t`Set: no legs`}</option>
+									<option value="light">{t`Set: light legs`}</option>
+									<option value="hard">{t`Set: hard legs`}</option>
+									<option value="high">{t`Set: high-volume legs`}</option>
 								</select>
 							</label>
 						</li>
@@ -376,32 +380,32 @@
 		{/if}
 
 		<div class="actions">
-			<button type="button" class="primary" disabled={liftDays === 0} onclick={() => go(3)}>Next: your week</button>
-			<button type="button" class="secondary" onclick={() => (step = 1)}>Back</button>
+			<button type="button" class="primary" disabled={liftDays === 0} onclick={() => go(3)}>{t`Next: your week`}</button>
+			<button type="button" class="secondary" onclick={() => (step = 1)}>{t`Back`}</button>
 		</div>
-		{#if liftDays === 0}<p class="muted">Tick at least one lifting day.</p>{/if}
+		{#if liftDays === 0}<p class="muted">{t`Tick at least one lifting day.`}</p>{/if}
 	</section>
 {:else}
 	<section class="setup" aria-labelledby="s3">
-		<h2 id="s3">Check and generate</h2>
+		<h2 id="s3">{t`Check and generate`}</h2>
 		<ul class="recap">
 			<li>
-				<strong>{events.length} sport session{events.length === 1 ? '' : 's'}:</strong>
-				{events.length ? events.map((e) => `${e.date ?? DAY_LONG[e.weekday].slice(0, 3)} ${clock(e.startMinute)} ${SPORT_LABEL[e.sport].split(' (')[0]}`).join(', ') : 'none yet'}
+				<strong>{events.length === 1 ? t`1 sport session:` : t`${events.length} sport sessions:`}</strong>
+				{events.length ? events.map((e) => `${e.date ?? dayShort(e.weekday)} ${clock(e.startMinute)} ${sportShort(e.sport)}`).join(', ') : t`none yet`}
 			</li>
 			<li>
-				<strong>{liftDays} lifting day{liftDays === 1 ? '' : 's'}:</strong>
-				{days.flatMap((d, i) => (d.on ? [`${DAY_LONG[i].slice(0, 3)} ${d.time} ${PLACE[d.place]}`] : [])).join(', ') || 'none'}
+				<strong>{liftDays === 1 ? t`1 lifting day:` : t`${liftDays} lifting days:`}</strong>
+				{days.flatMap((d, i) => (d.on ? [`${dayShort(i)} ${d.time} ${placeWord(d.place)}`] : [])).join(', ') || t`no days`}
 			</li>
 			<li>
-				<strong>{routines.length} routine{routines.length === 1 ? '' : 's'}</strong> read from Hevy{#if unusedPlaces.length}. No {unusedPlaces.join(' or ')} routine found, so those days stay empty{/if}.
+				<strong>{routines.length === 1 ? t`1 routine` : t`${routines.length} routines`}</strong> {t`read from Hevy`}{#if unusedPlaces.length}. {t`No ${orList(unusedPlaces.map((p) => PLACE_KIND[p]))} routine found, so those days stay empty`}{/if}.
 			</li>
 		</ul>
-		{#if failed}<p class="banner warn" role="alert">Could not save your week. Check your connection and try again.</p>{/if}
+		{#if failed}<p class="banner warn" role="alert">{t`Could not save your week. Check your connection and try again.`}</p>{/if}
 		<div class="actions">
-			<button type="button" class="primary" disabled={busy || liftDays === 0} onclick={generate}>{busy ? 'Working…' : 'Generate my week'}</button>
-			<button type="button" class="secondary" onclick={() => (step = 2)}>Back</button>
+			<button type="button" class="primary" disabled={busy || liftDays === 0} onclick={generate}>{busy ? t`Working…` : t`Generate my week`}</button>
+			<button type="button" class="secondary" onclick={() => (step = 2)}>{t`Back`}</button>
 		</div>
-		<p class="muted">Nothing is sent to Hevy yet. You see the plan first.</p>
+		<p class="muted">{t`Nothing is sent to Hevy yet. You see the plan first.`}</p>
 	</section>
 {/if}

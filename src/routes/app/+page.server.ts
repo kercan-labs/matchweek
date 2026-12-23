@@ -5,13 +5,16 @@ import { env } from '#lib/server/env.ts';
 import { fixtureLine, fixturesOf, readFixtures, storeFixtures, TEAM_TOKEN } from '#lib/team.ts';
 import { HevyRefused, HevyUnavailable, ReconnectRequired, WriteOutsideFolder } from '#lib/server/hevy/client.ts';
 import { PreviewStale, SendInProgress, type WeekView } from '#lib/server/send.ts';
+import { say, setLocale, type Locale } from '#lib/i18n/index.ts';
 import type { PastSession } from '#lib/lookback.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** "this" or "next" when the visitor asked for a week; otherwise the planner chooses. */
 /** Titles and lines start with the day ("Tue · …", "Tuesday: …"): list them Monday first. */
 const DAYS3 = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-const inWeekOrder = (lines: string[]): string[] => [...lines].sort((a, b) => DAYS3.indexOf(a.slice(0, 3)) - DAYS3.indexOf(b.slice(0, 3)));
+const DIAS3 = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+const dayIndex = (line: string) => Math.max(DAYS3.indexOf(line.slice(0, 3)), DIAS3.indexOf(line.slice(0, 3)));
+const inWeekOrder = (lines: string[]): string[] => [...lines].sort((a, b) => dayIndex(a) - dayIndex(b));
 const whichWeek = (value: unknown): 'this' | 'next' | undefined => (value === 'this' || value === 'next' ? value : undefined);
 
 export const load: PageServerLoad = async ({ locals, cookies, url }) => {
@@ -31,7 +34,7 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 	let week: WeekView | null = null;
 	let sessions: PastSession[] = [];
 	try {
-		week = await sender.preview(user.id, whichWeek(url.searchParams.get('week')));
+		week = await sender.preview(user.id, whichWeek(url.searchParams.get('week')), locals.locale);
 		sessions = await getSync().pastSessions(user.id);
 	} catch (error) {
 		if (error instanceof ReconnectRequired) {
@@ -51,16 +54,17 @@ export const load: PageServerLoad = async ({ locals, cookies, url }) => {
 		asked: whichWeek(url.searchParams.get('week')),
 		fresh: url.searchParams.has('fresh'),
 		teamAdded: url.searchParams.get('team') === 'added',
-		team: teamLink(user.id)
+		team: teamLink(user.id, locals.locale)
 	};
 };
 
 /** The user's own team link, if they made one. */
-function teamLink(userId: number) {
+function teamLink(userId: number, locale: Locale) {
 	const link = getStore().getTeamLink(userId);
 	if (!link) return null;
 	try {
 		const fixtures = readFixtures(link.body);
+		setLocale(locale);
 		return { url: `${env().APP_ORIGIN}/team/${link.token}`, name: fixtures.name, lines: fixtures.events.map(fixtureLine) };
 	} catch {
 		return null;
@@ -77,7 +81,7 @@ export const actions: Actions = {
 		const form = await request.formData();
 		const ids = form.getAll('event').filter((v): v is string => typeof v === 'string' && v.length <= 40).slice(0, 14);
 		const fixtures = fixturesOf(getSender().schedule(locals.user.id).events, ids, String(form.get('name') ?? ''));
-		if (fixtures.events.length === 0) return fail(400, { teamError: 'Choose at least one match or practice to share.' });
+		if (fixtures.events.length === 0) return fail(400, { teamError: say(locals.locale)`Choose at least one match or practice to share.` });
 		getStore().setTeamLink(locals.user.id, storeFixtures(fixtures));
 		return { shared: true };
 	},
@@ -98,11 +102,11 @@ export const actions: Actions = {
 			.filter((v): v is string => typeof v === 'string' && v.length <= 160 && v.includes('|'))
 			.slice(0, 8)
 			.map((v) => ({ routineId: v.slice(0, v.lastIndexOf('|')), digest: v.slice(v.lastIndexOf('|') + 1) }));
-		if (confirmed.length === 0) return fail(400, { error: 'There is nothing to send.' });
+		if (confirmed.length === 0) return fail(400, { error: say(locals.locale)`There is nothing to send.` });
 
 		try {
 			// The week that was on the page, so that what is written is what was shown.
-			const result = await getSender().send(locals.user.id, confirmed, whichWeek(form.get('week')));
+			const result = await getSender().send(locals.user.id, confirmed, whichWeek(form.get('week')), locals.locale);
 			console.info(JSON.stringify({ event: 'send_done', created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept }));
 			return { done: true, created: result.created.length, updated: result.updated.length, retired: result.retired, kept: result.kept, sent: inWeekOrder([...result.updated, ...result.created]), own: inWeekOrder(result.own) };
 		} catch (error) {
@@ -119,19 +123,19 @@ export const actions: Actions = {
 				redirect(303, '/?connect=expired');
 			}
 			if (error instanceof PreviewStale) {
-				return fail(409, { error: 'Your week or your routines changed after this plan was shown, so nothing was created. Check the plan and confirm again.' });
+				return fail(409, { error: say(locals.locale)`Your week or your routines changed after this plan was shown, so nothing was created. Check the plan and confirm again.` });
 			}
 			if (error instanceof WriteOutsideFolder) {
-				return fail(409, { error: 'A routine in your Matchweek folder was moved or renamed in Hevy, so it was left alone and the send stopped there. Tap Regenerate, then send again.' });
+				return fail(409, { error: say(locals.locale)`A routine in your Matchweek folder was moved or renamed in Hevy, so it was left alone and the send stopped there. Tap Regenerate, then send again.` });
 			}
 			if (error instanceof SendInProgress) {
-				return fail(409, { error: 'A send is already running. Wait a moment, then reload this page.' });
+				return fail(409, { error: say(locals.locale)`A send is already running. Wait a moment, then reload this page.` });
 			}
 			if (error instanceof HevyRefused && error.code === 'routine-limit-exceeded') {
-				return fail(409, { error: 'Hevy did not create the routine: your account has reached its routine limit (free Hevy accounts hold four routines). Your own routines were not changed. Follow the plan on this page, or free up space in Hevy.' });
+				return fail(409, { error: say(locals.locale)`Hevy did not create the routine: your account has reached its routine limit (free Hevy accounts hold four routines). Your own routines were not changed. Follow the plan on this page, or free up space in Hevy.` });
 			}
 			if (error instanceof HevyRefused || error instanceof HevyUnavailable) {
-				return fail(502, { error: 'Hevy did not accept the request, so the Matchweek folder may be incomplete. Your own routines were not changed. Try again in a moment.' });
+				return fail(502, { error: say(locals.locale)`Hevy did not accept the request, so the Matchweek folder may be incomplete. Your own routines were not changed. Try again in a moment.` });
 			}
 			throw error;
 		}

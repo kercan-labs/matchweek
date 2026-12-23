@@ -1,3 +1,4 @@
+import { setLocale, t, type Locale } from '../i18n';
 import { createHash } from 'node:crypto';
 import { FOLDER_TITLE, FREE_ROUTINE_LIMIT, isRetired, mayOverwrite, planWrites, retiredTitle } from '../copies';
 import { HevyRefused, HevyUnavailable } from './hevy/client';
@@ -77,7 +78,7 @@ export class Sender {
 	 * week and their routines as Hevy returns them. The browser never supplies routine content.
 	 * Routines in the Matchweek folder are outputs: they are never read as part of the user's programme.
 	 */
-	private async prepare(userId: number, which?: 'this' | 'next') {
+	private async prepare(userId: number, which?: 'this' | 'next', locale?: Locale) {
 		const { inputs: routines, copies, folderId, total } = await this.sync.split(userId);
 		// More routines than the free plan holds means the account is not on it.
 		if (total > FREE_ROUTINE_LIMIT && this.store.isRoutineLimited(userId)) this.store.setRoutineLimited(userId, false);
@@ -88,7 +89,7 @@ export class Sender {
 			routines.flatMap((r) => r.exercises.map((e) => e.exercise_template_id))
 		);
 		const sessions = await this.sync.pastSessions(userId);
-		const week = buildWeek({ routines, muscles, schedule: this.schedule(userId), sessions, now: Date.now(), ...(which ? { which } : {}) });
+		const week = buildWeek({ routines, muscles, schedule: this.schedule(userId), sessions, now: Date.now(), ...(which ? { which } : {}), ...(locale ? { locale } : {}) });
 
 		const plan = planWrites<SendItem>(week.sends, copies, limited ? room : undefined);
 		const items = plan.writes.map(
@@ -112,8 +113,8 @@ export class Sender {
 	}
 
 	/** `which` asks for the current week or the one after; left out, the planner chooses (see buildWeek). */
-	async preview(userId: number, which?: 'this' | 'next'): Promise<WeekView> {
-		const { week, items, leftover, limited, mayNotFit } = await this.prepare(userId, which);
+	async preview(userId: number, which?: 'this' | 'next', locale?: Locale): Promise<WeekView> {
+		const { week, items, leftover, limited, mayNotFit } = await this.prepare(userId, which, locale);
 		return { ...week, sends: items.map(({ body: _body, target: _target, ...item }) => item), leftover: leftover.length, limited, mayNotFit };
 	}
 
@@ -121,19 +122,19 @@ export class Sender {
 	 * Writes the confirmed week into the Matchweek folder: new copies are created there, copies
 	 * already there are updated in place. Nothing outside that folder is ever written to.
 	 */
-	async send(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next'): Promise<SendResult> {
+	async send(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next', locale?: Locale): Promise<SendResult> {
 		// One send at a time per user, so a double click cannot write everything twice.
 		if (this.sending.has(userId)) throw new SendInProgress();
 		this.sending.add(userId);
 		try {
-			return await this.sendLocked(userId, confirmed, which);
+			return await this.sendLocked(userId, confirmed, which, locale);
 		} finally {
 			this.sending.delete(userId);
 		}
 	}
 
-	private async sendLocked(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next'): Promise<SendResult> {
-		const { week, items, folderId, leftover } = await this.prepare(userId, which);
+	private async sendLocked(userId: number, confirmed: readonly { routineId: string; digest: string }[], which?: 'this' | 'next', locale?: Locale): Promise<SendResult> {
+		const { week, items, folderId, leftover } = await this.prepare(userId, which, locale);
 		// Write only what the user saw: the whole week, exactly as shown. Otherwise stop.
 		if (week.problems.length > 0 || items.length !== confirmed.length) throw new PreviewStale();
 		for (const item of items) {
@@ -141,7 +142,11 @@ export class Sender {
 		}
 
 		// A changed session that found no place is still the athlete's to do: say that its changes are on the page.
-		const own = (i: Prepared) => `${i.day}: ${i.originalTitle}${i.changed ? ' (with the changes shown in the plan)' : ''}`;
+		// Other requests run between the awaits below: the language is set again each time a line is written.
+		const own = (i: Prepared) => {
+			if (locale) setLocale(locale);
+			return i.changed ? t`${i.day}: ${i.originalTitle} (with the changes shown in the plan)` : `${i.day}: ${i.originalTitle}`;
+		};
 		const result: SendResult = { created: [], updated: [], retired: 0, kept: 0, own: items.filter((i) => i.action === 'keep').map(own) };
 		result.kept = result.own.length;
 		// Nothing fits and nothing is there to update: no folder is made for nothing.
@@ -200,7 +205,7 @@ export class Sender {
 				result.created.push(item.newTitle);
 			}
 			for (const old of fresh ? [] : leftover) {
-				await this.hevy.updateRoutine(userId, old.id, ours, toRoutineBody(old.exercises, retiredTitle(old.title), 'Made by Matchweek. Not part of the current week.'));
+				await this.hevy.updateRoutine(userId, old.id, ours, toRoutineBody(old.exercises, (locale && setLocale(locale), retiredTitle(old.title)), t`Made by Matchweek. Not part of the current week.`));
 				result.retired += 1;
 			}
 		} finally {

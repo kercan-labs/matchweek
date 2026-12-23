@@ -1,5 +1,6 @@
+import { dayShort, t } from './i18n';
 import type { PastSession } from './lookback';
-import { DAY_SHORT, type Schedule } from './schedule';
+import type { Schedule } from './schedule';
 import type { HevyRoutine } from './week';
 
 /**
@@ -96,11 +97,11 @@ const week = (events: Schedule['events'], days: readonly Day[] = [1, 2, 3, 4, 5]
 const FOUR = ['demo-push', 'demo-legs', 'demo-pull', 'demo-full'];
 
 /** Sample athletes: the same gym programme around different sports, each on their own lifting days. */
-export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule: Schedule }[] = [
+export const DEMO_ATHLETES: { id: string; label: () => string; about: () => string; schedule: Schedule }[] = [
 	{
 		id: 'footballer',
-		label: 'Sunday league football',
-		about: 'Team practice on Tuesday and Thursday evening, a league match on Sunday morning. Lifts after work on Monday, Wednesday and Friday.',
+		label: () => t`Sunday league football`,
+		about: () => t`Team practice on Tuesday and Thursday evening, a league match on Sunday morning. Lifts after work on Monday, Wednesday and Friday.`,
 		schedule: {
 			...week(
 				[
@@ -117,8 +118,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'padel',
-		label: 'Padel tournament',
-		about: 'A low-key padel league match on Tuesday night and a tournament on Saturday: two matches that day. Lifts Tuesday to Friday.',
+		label: () => t`Padel tournament`,
+		about: () => t`A low-key padel league match on Tuesday night and a tournament on Saturday: two matches that day. Lifts Tuesday to Friday.`,
 		schedule: week(
 			[
 				{ id: 'pl', sport: 'padel', kind: 'match', weekday: 1, startMinute: 20 * 60, through: true },
@@ -132,8 +133,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'two-matches',
-		label: 'Two match nights',
-		about: '5-a-side on Tuesday night and volleyball on Thursday night. Lifts before work, Tuesday to Saturday.',
+		label: () => t`Two match nights`,
+		about: () => t`5-a-side on Tuesday night and volleyball on Thursday night. Lifts before work, Tuesday to Saturday.`,
 		schedule: week([
 			{ id: 'fives', sport: 'fiveaside', kind: 'match', weekday: 1, startMinute: 21 * 60 + 30 },
 			{ id: 'volley', sport: 'volleyball', kind: 'match', weekday: 3, startMinute: 21 * 60 + 30 }
@@ -141,8 +142,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'cyclist',
-		label: 'Midweek criterium',
-		about: 'A criterium on Wednesday evening and a long ride on Sunday. Lifts Tuesday, Wednesday, Thursday and Saturday.',
+		label: () => t`Midweek criterium`,
+		about: () => t`A criterium on Wednesday evening and a long ride on Sunday. Lifts Tuesday, Wednesday, Thursday and Saturday.`,
 		schedule: week(
 			[
 				{ id: 'crit', sport: 'cycling', kind: 'match', weekday: 2, startMinute: 19 * 60, durationMinutes: 60, sprint: true },
@@ -155,8 +156,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'runner',
-		label: 'Sunday half marathon',
-		about: 'Intervals on Wednesday evening and a half marathon this Sunday, marked as the main one.',
+		label: () => t`Sunday half marathon`,
+		about: () => t`Intervals on Wednesday evening and a half marathon this Sunday, marked as the main one.`,
 		schedule: week([
 			{ id: 'intervals', sport: 'running', kind: 'practice', weekday: 2, startMinute: 18 * 60 + 30, durationMinutes: 50 },
 			{ id: 'race', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, distance: 'half', date: '2027-01-10', key: true }
@@ -164,8 +165,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'handball',
-		label: 'Handball weekend',
-		about: 'Handball practice on Tuesday and Thursday, match on Saturday afternoon. Lifts Tuesday to Friday.',
+		label: () => t`Handball weekend`,
+		about: () => t`Handball practice on Tuesday and Thursday, match on Saturday afternoon. Lifts Tuesday to Friday.`,
 		schedule: week(
 			[
 				{ id: 'hp1', sport: 'handball', kind: 'practice', weekday: 1, startMinute: 19 * 60 },
@@ -179,8 +180,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'after-marathon',
-		label: 'Week after a marathon',
-		about: 'A marathon last Sunday, an easy run on Thursday. The race is not in this week, and still decides it.',
+		label: () => t`Week after a marathon`,
+		about: () => t`A marathon last Sunday, an easy run on Thursday. The race is not in this week, and still decides it.`,
 		schedule: week([
 			{ id: 'easy', sport: 'running', kind: 'practice', weekday: 3, startMinute: 18 * 60 + 30, durationMinutes: 40, easy: true },
 			{ id: 'mara', sport: 'running', kind: 'match', weekday: 6, startMinute: 9 * 60, distance: 'marathon', date: '2027-01-03' }
@@ -188,8 +189,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'tennis',
-		label: 'Tennis league night',
-		about: 'A hitting session on Tuesday and a singles league match on Thursday evening.',
+		label: () => t`Tennis league night`,
+		about: () => t`A hitting session on Tuesday and a singles league match on Thursday evening.`,
 		schedule: week([
 			{ id: 'hit', sport: 'tennis', kind: 'practice', weekday: 1, startMinute: 19 * 60 },
 			{ id: 'league', sport: 'tennis', kind: 'match', weekday: 3, startMinute: 19 * 60 }
@@ -197,8 +198,8 @@ export const DEMO_ATHLETES: { id: string; label: string; about: string; schedule
 	},
 	{
 		id: 'grappler',
-		label: 'BJJ comp on Saturday',
-		about: 'BJJ sparring on Monday and Wednesday, a competition on Saturday morning. Lifts Tuesday to Friday.',
+		label: () => t`BJJ comp on Saturday`,
+		about: () => t`BJJ sparring on Monday and Wednesday, a competition on Saturday morning. Lifts Tuesday to Friday.`,
 		schedule: week(
 			[
 				{ id: 'roll1', sport: 'grappling', kind: 'practice', weekday: 0, startMinute: 19 * 60 + 30 },
@@ -237,12 +238,22 @@ export const DEMO_SESSIONS: PastSession[] = history({ 'demo-push': 1, 'demo-legs
 /** The footballer's own habit: push on Monday, pull on Wednesday, legs on Friday. */
 const FOOTBALLER_DAYS: Record<string, number> = { 'demo-push': 0, 'demo-pull': 2, 'demo-legs': 4 };
 const FOOTBALLER_SESSIONS = history(FOOTBALLER_DAYS, true);
-const FOOTBALLER_ROUTINES = DEMO_ROUTINES.map((r) =>
-	FOOTBALLER_DAYS[r.id] === undefined ? r : { ...r, title: `${DAY_SHORT[FOOTBALLER_DAYS[r.id]]} · ${r.title.replace(/^\w+ · /, '')}` }
-);
+/** The sample routines' names without their day, in the reader's language: they stand for the athlete's own names in Hevy. */
+const ROUTINE_NAME: Record<string, () => string> = {
+	'demo-push': () => t`Push`,
+	'demo-legs': () => t`Legs`,
+	'demo-pull': () => t`Pull`,
+	'demo-full': () => t`Full Body at Home`,
+	'demo-core': () => t`Arms + Core`
+};
+const USUAL_DAYS: Record<string, number> = { 'demo-push': 1, 'demo-legs': 2, 'demo-pull': 3, 'demo-full': 4, 'demo-core': 5 };
 
 /** The routines a sample athlete has in Hevy: the same programme, named for their own days. */
-export const demoRoutines = (id: string): HevyRoutine[] => (id === 'footballer' ? FOOTBALLER_ROUTINES : DEMO_ROUTINES);
+export const demoRoutines = (id: string): HevyRoutine[] =>
+	DEMO_ROUTINES.map((r) => {
+		const day = (id === 'footballer' ? FOOTBALLER_DAYS[r.id] : undefined) ?? USUAL_DAYS[r.id];
+		return ROUTINE_NAME[r.id] ? { ...r, title: `${dayShort(day)} · ${ROUTINE_NAME[r.id]()}` } : r;
+	});
 
 /** The workouts a sample athlete logged before the demo's today. */
 export const demoSessions = (id: string): PastSession[] => (id === 'footballer' ? FOOTBALLER_SESSIONS : DEMO_SESSIONS);

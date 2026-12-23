@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { SPORT_PROFILES } from '#lib/engine/sports.ts';
 	import { EVIDENCE_CHECKED, RULES, SOURCES } from '#lib/evidence/data.ts';
+	import { getLocale, t } from '#lib/i18n/index.ts';
 
 	const rules = Object.entries(RULES);
 	const sources = Object.entries(SOURCES).sort(([a], [b]) => a.localeCompare(b));
@@ -15,9 +16,10 @@
 	const profiles = Object.entries(SPORT_PROFILES).map(([key, p]) => ({ ...p, hours: HOURS[key] }));
 </script>
 
-<svelte:head><title>Evidence and limits · Matchweek</title></svelte:head>
+<svelte:head><title>{t`Evidence and limits · Matchweek`}</title></svelte:head>
 
-<div class="prose">
+{#if getLocale() !== 'en'}<p class="banner" role="note">{t`This page is kept in English: it quotes the rules and the studies as they were written and checked.`}</p>{/if}
+<div class="prose" lang="en">
 	<h1>Evidence and limits</h1>
 	<p class="lead">Every rule Matchweek applies, how strong the evidence is, who was studied, and what the app cannot tell you.</p>
 

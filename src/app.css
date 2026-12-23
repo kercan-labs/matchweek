@@ -105,6 +105,7 @@ select:hover, input:hover { border-color: var(--muted); }
 .site-header nav a { display: inline-flex; align-items: center; min-height: var(--tap); padding: 0 var(--s2); color: var(--text); font-weight: 600; font-size: var(--fs-sm); text-decoration: none; border-radius: var(--r-sm); white-space: nowrap; }
 .site-header nav a:hover { background: var(--surface-2); }
 .site-header nav a[aria-current='page'] { color: var(--accent); }
+.site-header nav a.lang { min-height: 1.9rem; margin-left: var(--s1); padding: 0 0.5rem; border: 1px solid var(--line); font-size: 0.75rem; letter-spacing: 0.04em; }
 button.theme { display: inline-grid; place-items: center; width: var(--tap); height: var(--tap); border: 0; border-radius: 50%; background: transparent; color: var(--text); cursor: pointer; }
 button.theme:hover { background: var(--surface-2); }
 button.theme svg { width: 20px; height: 20px; }
@@ -418,6 +419,12 @@ ul.fixtures li { margin: 0; padding: var(--s3) var(--s4); border-radius: 14px; b
 .brand .brand-name span { color: var(--accent); }
 @media (max-width: 30rem) {
 	.site-header nav a { padding: 0 0.3rem; font-size: 0.78rem; }
+	/* "Partido" and "carrera" are longer than "match": they must still fit a seventh of a phone. */
+	:lang(es) .s-md { font-size: 0.5rem; letter-spacing: -0.02em; }
+	/* Spanish nav words are longer; signed in there are four of them. */
+	:lang(es) .site-header nav a { padding: 0 0.22rem; font-size: 0.72rem; }
+	:lang(es) button.theme { width: 32px; }
+	.site-header nav a.lang { margin-left: 0.2rem; padding: 0 0.35rem; font-size: 0.7rem; }
 	.site-header { gap: var(--s1); }
 	button.theme { width: 40px; }
 	.site-header nav { gap: 0; min-width: 0; }

@@ -3,6 +3,7 @@ import { getStore, limits } from '#lib/server/context.ts';
 import { SESSION_COOKIE } from '#lib/server/cookies.ts';
 import { env, isSecureOrigin } from '#lib/server/env.ts';
 import { clientKey } from '#lib/server/ratelimit.ts';
+import { isLocale, LOCALE_COOKIE, pickLocale, say, setLocale, t } from '#lib/i18n/index.ts';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -34,10 +35,22 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// The waiting tab asks every few seconds whether its connection is finished: that counts as reading.
 	const bucket = url.pathname === '/connect/status' ? limits.read : url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
 	if (!bucket.take(clientKey(event))) {
-		return text(429, 'Too many requests. Please wait a few minutes and try again.');
+		const asks = pickLocale(request.headers.get('accept-language'));
+		return text(429, say(asks)`Too many requests. Please wait a few minutes and try again.`);
 	}
 
 	purgeOccasionally();
+
+	// The language: the header link sets it (?lang=es), a cookie keeps it, otherwise the browser's own.
+	const asked = url.searchParams.get('lang');
+	if (safe && isLocale(asked)) {
+		const back = new URL(url);
+		back.searchParams.delete('lang');
+		return new Response(null, { status: 303, headers: { location: `${back.pathname}${back.search}`, 'set-cookie': event.cookies.serialize(LOCALE_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'lax', secure: isSecureOrigin(), maxAge: 365 * 24 * 60 * 60 }) } });
+	}
+	const kept = event.cookies.get(LOCALE_COOKIE);
+	event.locals.locale = isLocale(kept) ? kept : pickLocale(request.headers.get('accept-language'));
+	setLocale(event.locals.locale);
 
 	const sessionId = event.cookies.get(SESSION_COOKIE());
 	if (sessionId) {
@@ -48,7 +61,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	}
 
-	const response = await resolve(event);
+	const response = await resolve(event, {
+		transformPageChunk: ({ html }) => html.replace('<html lang="en">', `<html lang="${event.locals.locale}">`)
+	});
 
 	const h = response.headers;
 	h.set('X-Content-Type-Options', 'nosniff');
@@ -91,7 +106,8 @@ export const handleError: HandleServerError = (input) => {
 			detail: redact(detail)
 		})
 	);
-	return { message: status === 404 ? 'Page not found.' : 'Something went wrong on our side. Please try again.' };
+	setLocale(event.locals.locale);
+	return { message: status === 404 ? t`Page not found.` : t`Something went wrong on our side. Please try again.` };
 };
 
 /** Strips anything that looks like a credential before a message reaches the log. */

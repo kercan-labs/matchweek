@@ -18,9 +18,9 @@ describe('the three lines per sport above the plan', () => {
 	it('says the same hours the planner applies', () => {
 		for (const sport of Object.keys(SPORT_PROFILES) as Exclude<Sport, 'other'>[]) {
 			const h = hoursAfter({ id: 'e', sport, kind: 'match', weekday: 5, startMinute: 600, ...(sport === 'running' ? { distance: '5k' as const } : {}) });
-			if (h.conflict === 0) expect(HOURS_AFTER[sport]).toMatch(/no wait/);
-			else expect(HOURS_AFTER[sport]).toContain(`${h.conflict} h`);
-			if (h.caution !== h.conflict) expect(HOURS_AFTER[sport]).toContain(`until ${h.caution} h`);
+			if (h.conflict === 0) expect(HOURS_AFTER[sport]()).toMatch(/no wait/);
+			else expect(HOURS_AFTER[sport]()).toContain(`${h.conflict} h`);
+			if (h.caution !== h.conflict) expect(HOURS_AFTER[sport]()).toContain(`until ${h.caution} h`);
 		}
 	});
 

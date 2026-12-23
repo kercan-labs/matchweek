@@ -1,23 +1,25 @@
 import { parseDayPrefix } from './dayprefix';
-import { DAY_SHORT } from './schedule';
+import { dayShort, t } from './i18n';
+import { badgeWord, untitled } from './words';
 
 /** The one folder this app writes to. */
 export const FOLDER_TITLE = 'Matchweek';
 
-const RETIRED = 'Old · ';
+/** The mark on a copy from an earlier week, in either language: a copy is recognised whichever one made it. */
+const RETIRED = ['Old · ', 'Antigua · '];
 
 export type Badge = 'unchanged' | 'moved' | 'lighter' | 'moved, lighter';
 
-const clean = (title: string) => parseDayPrefix(title)?.rest || title.trim() || 'Untitled routine';
+const clean = (title: string) => parseDayPrefix(title)?.rest || title.trim() || untitled();
 
 /** "Wed · MD-1 · Lower body (lighter)" */
 export function copyTitle(weekday: number, label: string | undefined, original: string, badge: Badge): string {
 	const shown = label ? label.charAt(0).toUpperCase() + label.slice(1) : '';
-	return `${DAY_SHORT[weekday]} · ${shown ? `${shown} · ` : ''}${clean(original).slice(0, 70)}${badge === 'unchanged' ? '' : ` (${badge})`}`;
+	return `${dayShort(weekday)} · ${shown ? `${shown} · ` : ''}${clean(original).slice(0, 70)}${badge === 'unchanged' ? '' : ` (${badgeWord(badge)})`}`;
 }
 
-export const isRetired = (title: string): boolean => title.startsWith(RETIRED);
-export const retiredTitle = (title: string): string => (isRetired(title) ? title : `${RETIRED}${title}`.slice(0, 100));
+export const isRetired = (title: string): boolean => RETIRED.some((mark) => title.startsWith(mark));
+export const retiredTitle = (title: string): string => (isRetired(title) ? title : `${t`Old`} · ${title}`.slice(0, 100));
 
 /** Copies made by the first version carried this suffix; they are never planned as routines. */
 export const isLegacyCopy = (title: string): boolean => title.endsWith(' · match week');

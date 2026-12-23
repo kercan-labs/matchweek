@@ -1,3 +1,6 @@
+import { dayEvery, dayLong, t } from './i18n';
+
+const cap = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 import { z } from 'zod';
 import { eventLabel } from './engine/sports';
 import type { SportEvent } from './engine/types';
@@ -95,9 +98,9 @@ export function mergeFixtures(schedule: Schedule, fixtures: Fixtures, tag: strin
 
 /** "Tuesday 20:30 · Football match", or with its date for a one-off. */
 export function fixtureLine(f: Fixture): string {
-	const when = f.date ? `${f.date} (${DAY_LONG[f.weekday]})` : `${DAY_LONG[f.weekday]}s`;
-	const extra = f.kind === 'practice' && f.easy ? ', easy' : f.sport === 'tennis' && f.kind === 'match' ? (f.doubles ? ', doubles' : ', singles') : f.sprint ? ', sprint-heavy' : '';
+	const when = f.date ? `${f.date} (${dayLong(f.weekday)})` : cap(dayEvery(f.weekday));
+	const extra = f.kind === 'practice' && f.easy ? t`, easy` : f.sport === 'tennis' && f.kind === 'match' ? (f.doubles ? t`, doubles` : t`, singles`) : f.sprint ? t`, sprint-heavy` : '';
 	const length = f.durationMinutes ? `, ${f.durationMinutes} min` : '';
-	const levels = f.sport === 'other' && f.levels ? ` (load 0 to 3: legs ${f.levels.legs}, upper body ${f.levels.upper}, trunk ${f.levels.trunk}, jumping ${f.levels.jump})` : '';
+	const levels = f.sport === 'other' && f.levels ? t` (load 0 to 3: legs ${f.levels.legs}, upper body ${f.levels.upper}, trunk ${f.levels.trunk}, jumping ${f.levels.jump})` : '';
 	return `${when} ${clock(f.startMinute)} · ${eventLabel(f, f.kind)}${extra}${length}${levels}`;
 }

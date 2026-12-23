@@ -1,3 +1,4 @@
+import { distanceRace, eventName, sportShort } from '../words';
 import type { Distance, EventKind, RuleId, Sport, SportEvent } from './types';
 
 /**
@@ -235,12 +236,11 @@ export const LONG_TENNIS_MINUTES = 150;
 
 /** A session's name on the week: "Volleyball match", "Running race", "Ride". */
 export function eventLabel(event: Pick<SportEvent, 'sport' | 'levels' | 'distance' | 'name'>, kind: EventKind): string {
-	if (event.sport === 'running' && kind === 'match' && event.distance) return DISTANCES[event.distance].race;
+	if (event.sport === 'running' && kind === 'match' && event.distance) return distanceRace(event.distance);
 	const p = profileOf(event);
 	const word = kind === 'match' ? p.competition : p.training;
-	const name = p.label.split(' (')[0];
-	if (kind !== 'match' && ['run', 'ride', 'swim'].includes(word)) return word.charAt(0).toUpperCase() + word.slice(1);
-	return `${name} ${word}`;
+	const own = event.sport === 'other' && Boolean(event.name?.trim());
+	return eventName(own ? (event.name as string).trim() : sportShort(event.sport), word, own);
 }
 
 /** Whether the leg rules apply around this session at all. */
