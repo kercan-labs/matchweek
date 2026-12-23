@@ -210,6 +210,8 @@ button.link.small { font-size: inherit; }
 .s-rest { color: var(--muted); }
 .s-md { font-size: 0.6rem; line-height: 1.25; min-height: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0; color: var(--muted); white-space: nowrap; }
 .strip li.match .s-md { color: var(--match); }
+/* "Partido" and "carrera" are longer than "match": they must still fit a seventh of a narrow strip. */
+:lang(es) .s-md { font-size: 0.5rem; letter-spacing: -0.02em; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--s4); align-items: center; margin: var(--s2) 0 var(--s3); font-size: var(--fs-xs); color: var(--muted); }
 .legend .key { display: inline-flex; align-items: center; gap: 0.35rem; }
 .legend .key::before { content: ''; width: 0.7rem; height: 0.7rem; border-radius: 50%; background: var(--surface-2); border: 1px solid var(--line); }
@@ -420,7 +422,6 @@ ul.fixtures li { margin: 0; padding: var(--s3) var(--s4); border-radius: 14px; b
 @media (max-width: 30rem) {
 	.site-header nav a { padding: 0 0.3rem; font-size: 0.78rem; }
 	/* "Partido" and "carrera" are longer than "match": they must still fit a seventh of a phone. */
-	:lang(es) .s-md { font-size: 0.5rem; letter-spacing: -0.02em; }
 	/* Spanish nav words are longer; signed in there are four of them. */
 	:lang(es) .site-header nav a { padding: 0 0.22rem; font-size: 0.72rem; }
 	:lang(es) button.theme { width: 32px; }

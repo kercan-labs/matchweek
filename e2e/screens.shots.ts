@@ -93,7 +93,7 @@ for (const [device, viewport] of Object.entries(SIZES)) {
 		await row.getByLabel('Día').selectOption({ label: 'Jueves' });
 		await row.getByLabel('Empieza').fill('21:30');
 		await shot(page, `${tag}-07-setup-session`);
-		await page.getByRole('button', { name: 'Siguiente: días de gimnasio' }).click();
+		await page.getByRole('button', { name: 'Siguiente: días de pesas' }).click();
 		await shot(page, `${tag}-08-setup-lifting-days`);
 		await page.getByRole('button', { name: 'Siguiente: tu semana' }).click();
 		await page.getByRole('button', { name: 'Generar mi semana' }).click();

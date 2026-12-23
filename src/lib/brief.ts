@@ -75,7 +75,7 @@ export function briefFor(sport: Sport): SportBrief {
 	return {
 		sport,
 		name: sport === 'other' ? p.label : sportShort(sport),
-		after: sport === 'other' ? t`After ${word}: 24 to 72 h, from the levels you set.` : t`After ${word}, hard leg work waits ${HOURS_AFTER[sport]()}.`,
+		after: sport === 'other' ? t`After ${word}: 24 to 72 h, from the levels you set.` : sport === 'swimming' ? t`After ${word}: no wait for legs; upper body 24 h.` : t`After ${word}, hard leg work waits ${HOURS_AFTER[sport]()}.`,
 		before:
 			sport === 'other'
 				? t`Before ${word}: the same windows as the sports with those levels.`

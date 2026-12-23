@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { DEMO_ATHLETES, DEMO_MUSCLES, DEMO_NOW, demoRoutines, demoSessions } from '#lib/demo.ts';
 	import { t } from '#lib/i18n/index.ts';
 	import type { Schedule } from '#lib/schedule.ts';
@@ -8,8 +9,10 @@
 	import Setup from '#lib/ui/Setup.svelte';
 	import { buildWeek } from '#lib/week.ts';
 
-	let athlete = $state(DEMO_ATHLETES[0].id);
-	let schedule = $state<Schedule>(DEMO_ATHLETES[0].schedule);
+	// A link can open one athlete's week: /demo?athlete=padel.
+	const first = DEMO_ATHLETES.find((a) => a.id === page.url.searchParams.get('athlete')) ?? DEMO_ATHLETES[0];
+	let athlete = $state(first.id);
+	let schedule = $state<Schedule>(first.schedule);
 	let editing = $state(false);
 	const current = $derived(DEMO_ATHLETES.find((a) => a.id === athlete));
 	const week = $derived(

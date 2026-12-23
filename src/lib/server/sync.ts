@@ -104,6 +104,9 @@ export class Sync {
 			userId,
 			workouts.flatMap((w) => w.exercises.map((e) => e.exercise_template_id))
 		);
+		// A workout done from a Matchweek copy counts as its owner's own routine: otherwise training
+		// from the folder, as the app asks, would hide the athlete's habits from the next plan.
+		const sourceOf = new Map(this.store.listCopies(userId).map((c) => [c.routineId, c.sourceId]));
 		return workouts.map((w) => {
 			const profile = profileRoutine({
 				id: w.id,
@@ -130,7 +133,7 @@ export class Sync {
 				legFailureSets: profile.legFailureSets,
 				upperSets: profile.upperSets,
 				best,
-				routineId: w.routine_id
+				routineId: w.routine_id ? (sourceOf.get(w.routine_id) ?? w.routine_id) : w.routine_id
 			};
 		});
 	}

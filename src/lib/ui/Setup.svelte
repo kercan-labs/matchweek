@@ -256,7 +256,7 @@
 						{#if event.through}<small>{t`Lifting before it is planned as before a hard practice. What it costs your legs afterwards still counts.`}</small>{/if}
 					</label>
 					{#if event.sport === 'volleyball'}
-						<label>{t`Your position`}
+						<label class="wide">{t`Your position`}
 							<select value={event.role ?? 'hitter'} onchange={(e) => (event.role = e.currentTarget.value === 'hitter' ? undefined : (e.currentTarget.value as 'setter' | 'libero'))}>
 								<option value="hitter">{t`Hitter or blocker`}</option>
 								<option value="setter">{t`Setter (less hitting)`}</option>

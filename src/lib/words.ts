@@ -56,7 +56,7 @@ export const distanceRace = (distance: Distance): string => DISTANCE_RACE[distan
 /** A competition or training session by name: "Football match", "Handball practice", "Run". */
 export function eventName(name: string, word: string, own: boolean): string {
 	// In Spanish the sport follows the noun and takes no capital: "Partido de fútbol".
-	const sport = getLocale() === 'es' && !own ? name.toLowerCase() : name;
+	const sport = getLocale() === 'es' && !own ? name.split(' /')[0].toLowerCase() : name;
 	switch (word) {
 		case 'match':
 			return t`${sport} match`;

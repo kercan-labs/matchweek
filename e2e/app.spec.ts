@@ -473,7 +473,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	await expect(page.getByRole('heading', { name: 'Semana de demo' })).toBeVisible();
 	const miercoles = dayCard(page, 'Miércoles');
 	await expect(miercoles.getByText('movida', { exact: true })).toBeVisible();
-	await expect(miercoles.getByText('Movida desde el viernes: faltan 2 días para tu partido de fútbol.')).toBeVisible();
+	await expect(miercoles.getByText('Movida del viernes: faltan 2 días para tu partido de fútbol.')).toBeVisible();
 	const carpeta = page.getByRole('region', { name: 'Lo que llega a Hevy' });
 	await expect(carpeta.getByText('Mié · Pierna (movida)')).toBeVisible();
 	await expect(carpeta.getByText('Vie · MD-2 · Tirón (movida)')).toBeVisible();
@@ -482,6 +482,8 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	await page.goto('/demo?athlete=padel');
 	await page.getByRole('link', { name: 'English' }).click();
 	await expect(page).toHaveURL(/\/demo\?athlete=padel$/);
+	// The link opened the padel week, not the first athlete's.
+	await expect(page.getByRole('button', { name: 'Padel tournament' })).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator('html')).toHaveAttribute('lang', 'en');
 	await expect(page.getByRole('heading', { name: 'Demo week' })).toBeVisible();
 	// The choice is kept on the next page, against the browser's own language.
@@ -510,7 +512,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 	row = page.locator('fieldset.row-card').last();
 	await row.getByLabel('Día').selectOption({ label: 'Jueves' });
 	await row.getByLabel('Empieza').fill('21:30');
-	await page.getByRole('button', { name: 'Siguiente: días de gimnasio' }).click();
+	await page.getByRole('button', { name: 'Siguiente: días de pesas' }).click();
 	await page.getByRole('button', { name: 'Siguiente: tu semana' }).click();
 	await page.getByRole('button', { name: 'Generar mi semana' }).click();
 	await expect(page.getByRole('heading', { name: /^(Tu semana|La semana que viene)$/ })).toBeVisible();
@@ -527,7 +529,7 @@ test('a Spanish browser gets Spanish, the header link switches, and the copies i
 
 	// Sending again finds the Spanish-named copies and updates them: no duplicates.
 	await page.goto('/app');
-	await page.getByRole('button', { name: 'Regenerar' }).click();
+	await page.getByRole('button', { name: 'Recalcular' }).click();
 	await expect(page.getByText('Plan recién actualizado desde Hevy.')).toBeVisible();
 	await expect(dayCard(page, 'Viernes').getByText('Descanso')).toBeVisible();
 	await page.getByRole('button', { name: 'Volver a enviar' }).click();

@@ -44,7 +44,8 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 | handball | balonmano | |
 | volleyball | voleibol | |
 | padel | pádel | with accent |
-| running | running | as used by Spanish runners; a session is "salida a correr", an easy run "rodaje suave" |
+| running | running | as used by Spanish runners; a session is "salida a correr", an easy run "rodaje suave"; a race distance is "un 5K", "un 10K" |
+| sprint | esprint | the RAE spelling, used throughout |
 | intervals | series | runner's word; context separates it from gym sets |
 | cycling / ride | ciclismo / salida en bici | |
 | criterium, sportive | critérium, marcha cicloturista | |
@@ -52,16 +53,16 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 | singles / doubles | individuales / dobles | |
 | tournament | torneo | |
 | court (padel, tennis) | pista | not "cancha" |
-| low-key (match) | sin más | "un partido sin más" |
+| low-key (match) | sin importancia | "un partido sin importancia" |
 | main race / match | carrera / partido importante | |
-| taper | puesta a punto | for a team match: "llegar descansado" |
+| taper | puesta a punto | for a team match: "aflojar el gimnasio antes" (an action, not a promised result) |
 | hitter, blocker, setter, libero | atacante, central, colocador, líbero | |
 
 ## Gym
 
 | English | Spanish | Note |
 | --- | --- | --- |
-| to lift / lifting | hacer pesas / gimnasio | "días de gimnasio" for lifting days, also when the session is at home |
+| to lift / lifting | hacer pesas | lifting days are "días de pesas", wherever they happen; "día de gimnasio" is only a day at the gym as opposed to a day at home |
 | routine | rutina | Hevy's own word in Spanish |
 | workout (logged) | entrenamiento | |
 | session | sesión | |
@@ -72,7 +73,7 @@ people who play amateur sport and lift. This file is the reference for anyone wh
 | hard / light legs | pierna fuerte / pierna suave | |
 | upper body / lower body | tren superior / tren inferior | |
 | trunk | core | "zona lumbar" for lower back |
-| push / pull / legs | empuje / tirón / pierna | |
+| push / pull / legs | empuje / tirón / pierna | "ejercicios de tirón" in sentences: "un tirón" alone is a muscle strain to a footballer |
 | full body | cuerpo completo | |
 | overhead press | press por encima de la cabeza | |
 | hamstrings, groin (injury) | isquios, aductores | |

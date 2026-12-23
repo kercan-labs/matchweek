@@ -11,7 +11,7 @@
 		<table>
 			<thead><tr><th scope="col">Permiso</th><th scope="col">Qué se lee</th><th scope="col">Para qué</th></tr></thead>
 			<tbody>
-				<tr><td>Leer entrenamientos</td><td>Los entrenamientos de las últimas ocho semanas: fechas, ejercicios, tipos de serie, pesos y repeticiones</td><td>Saber qué días haces pesas; comparar las series de esta semana con tus semanas recientes; detectar levantamientos que bajan de forma sostenida; mostrar la carga de pierna antes de competiciones pasadas. Los pesos no salen del servidor.</td></tr>
+				<tr><td>Leer entrenamientos</td><td>Los entrenamientos de las últimas ocho semanas: fechas, ejercicios, tipos de serie, pesos y repeticiones</td><td>Saber qué días haces pesas; comparar las series de esta semana con tus semanas recientes; detectar ejercicios en los que llevas tiempo bajando; mostrar la carga de pierna antes de competiciones pasadas. Los pesos no salen del servidor.</td></tr>
 				<tr><td>Leer ejercicios</td><td>Nombres de ejercicios, grupos musculares y material, incluidos tus ejercicios personalizados</td><td>Distinguir el trabajo de pierna del de tren superior, y las rutinas de gimnasio de las de casa</td></tr>
 				<tr><td>Leer y escribir rutinas</td><td>Tus rutinas y carpetas de rutinas</td><td>Planificar con tus rutinas; guardar la semana como copias en una carpeta «Matchweek», solo después de que confirmes una vista previa. Solo esas copias se actualizan; tus propias rutinas nunca se editan ni se borran</td></tr>
 				<tr><td>Identidad</td><td>Tu identificador y tu nombre de usuario de Hevy, que Hevy envía con cada conexión</td><td>Reconocer tu cuenta cuando vuelves</td></tr>

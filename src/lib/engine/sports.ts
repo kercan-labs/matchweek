@@ -1,3 +1,4 @@
+import { t } from '../i18n';
 import { distanceRace, eventName, sportShort } from '../words';
 import type { Distance, EventKind, RuleId, Sport, SportEvent } from './types';
 
@@ -236,7 +237,8 @@ export const LONG_TENNIS_MINUTES = 150;
 
 /** A session's name on the week: "Volleyball match", "Running race", "Ride". */
 export function eventLabel(event: Pick<SportEvent, 'sport' | 'levels' | 'distance' | 'name'>, kind: EventKind): string {
-	if (event.sport === 'running' && kind === 'match' && event.distance) return distanceRace(event.distance);
+	// A runner's race is "a race", not a race of running: said so in Spanish.
+	if (event.sport === 'running' && kind === 'match') return event.distance ? distanceRace(event.distance) : t`Running race`;
 	const p = profileOf(event);
 	const word = kind === 'match' ? p.competition : p.training;
 	const own = event.sport === 'other' && Boolean(event.name?.trim());
