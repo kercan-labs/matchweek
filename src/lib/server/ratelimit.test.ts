@@ -90,8 +90,20 @@ describe('the second address', () => {
 		setEnvForTests(base);
 		const { response, resolved } = await run(TUNNEL, '/demo', { headers: cf });
 		expect(resolved).toBe(true);
-		expect(response.headers.get('cache-control')).toBe('private, no-cache');
+		// no-transform: Cloudflare adds no script of its own to the page.
+		expect(response.headers.get('cache-control')).toBe('private, no-cache, no-transform');
 		expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+		const first = await run(HOST_PROXY, '/demo', { headers: { 'x-forwarded-for': '198.51.100.9' } });
+		expect(first.response.headers.get('cache-control')).toBe('private, no-cache');
+	});
+
+	it('leads plain http to https, on the tunnel only', async () => {
+		setEnvForTests(base);
+		const plain = await run(TUNNEL, '/demo?athlete=padel', { headers: { ...cf, 'x-forwarded-proto': 'http' } });
+		expect(plain.response.status).toBe(308);
+		expect(plain.response.headers.get('location')).toBe('https://second.example/demo?athlete=padel');
+		expect((await run(TUNNEL, '/demo', { headers: { ...cf, 'x-forwarded-proto': 'https' } })).resolved).toBe(true);
+		expect((await run(HOST_PROXY, '/demo', { headers: { 'x-forwarded-for': '198.51.100.9', 'x-forwarded-proto': 'http' } })).resolved).toBe(true);
 	});
 
 	it('sends everything that needs a sign-in to the address registered with Hevy', async () => {

@@ -1,7 +1,7 @@
 import type { Handle, HandleServerError } from '@sveltejs/kit/hooks';
 import { getStore, limits } from '#lib/server/context.ts';
 import { SESSION_COOKIE } from '#lib/server/cookies.ts';
-import { env, isSecureOrigin } from '#lib/server/env.ts';
+import { env, isSecureOrigin, primaryOrigin } from '#lib/server/env.ts';
 import { clientKey, viaTunnel } from '#lib/server/ratelimit.ts';
 import { isLocale, LOCALE_COOKIE, pickLocale, say, setLocale, t } from '#lib/i18n/index.ts';
 
@@ -54,6 +54,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// that follows happen at the address registered with Hevy, so those paths lead to it.
 	const second = viaTunnel(event);
 	if (second) {
+		// Cloudflare states how the visitor arrived; it answers plain http too unless told not to.
+		if (safe && request.headers.get('x-forwarded-proto') === 'http') {
+			return new Response(null, { status: 308, headers: { location: `${primaryOrigin()}${url.pathname}${url.search}`, ...PRIVATE } });
+		}
 		if (!safe) return text(403, 'Cross-site request refused.');
 		if (PERSONAL.some((p) => place.startsWith(p))) {
 			return new Response(null, { status: 307, headers: { location: `${env().APP_ORIGIN}${url.pathname}${url.search}`, ...PRIVATE } });
@@ -115,6 +119,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	// Nothing this server renders is for a shared cache in front of it.
 	h.set('CDN-Cache-Control', 'no-store');
+	// Nor may the tunnel's operator change a page: Cloudflare would add its visitor-measuring script,
+	// nonce and all, and this site promises none.
+	if (second) h.set('Cache-Control', `${h.get('Cache-Control')}, no-transform`);
 	// A team link is for the people it was sent to, not for search engines.
 	if (teamLink) h.set('X-Robots-Tag', 'noindex, nofollow');
 	return response;

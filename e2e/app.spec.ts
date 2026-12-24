@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 
-const MOCK = 'http://127.0.0.1:4174';
+const PORT = Number(process.env.E2E_PORT ?? 4173);
+const APP = `http://localhost:${PORT}`;
+const MOCK = `http://127.0.0.1:${PORT + 1}`;
 const control = (path: string) => fetch(`${MOCK}/__control/${path}`).then((r) => r.json());
 
 // Every test uses its own account names, so tests do not depend on each other's leftovers.
@@ -93,11 +95,11 @@ test('demo shows a plan with one card per day and the reasons folded away', asyn
 test('signed-out visitors cannot open the app or write', async ({ page, request }) => {
 	await page.goto('/app');
 	await expect(page).toHaveURL(/\/$/);
-	const post = await request.post('/app/schedule', { data: {}, headers: { origin: 'http://localhost:4173' } });
+	const post = await request.post('/app/schedule', { data: {}, headers: { origin: APP } });
 	expect(post.status()).toBe(401);
 	const cross = await request.post('/app/schedule', { data: {}, headers: { origin: 'https://evil.example' } });
 	expect(cross.status()).toBe(403);
-	const send = await request.post('/app?/send', { form: { routine: 'x|y' }, headers: { origin: 'http://localhost:4173' } });
+	const send = await request.post('/app?/send', { form: { routine: 'x|y' }, headers: { origin: APP } });
 	expect((await control('writes')).length).toBe(0);
 	expect(await send.text()).not.toContain('Sent to Hevy');
 });
@@ -237,7 +239,7 @@ test('connect, set up, see the plan, send it to Hevy with one confirmation, then
 	await expect(page.getByRole('alertdialog')).toHaveCount(0);
 	await expect(page.getByText(/Connected as /)).toBeAttached();
 	// A request without the typed word is refused by the server too.
-	const bare = await page.request.post('/account/delete', { headers: { origin: 'http://localhost:4173' }, form: {}, maxRedirects: 0 });
+	const bare = await page.request.post('/account/delete', { headers: { origin: APP }, form: {}, maxRedirects: 0 });
 	expect(bare.status()).toBe(400);
 	await page.reload();
 	await expect(page.getByText(/Connected as /)).toBeAttached();
@@ -408,7 +410,7 @@ test('a team link shares the fixtures and nothing else, and can be switched off'
 
 test('the return from Hevy arrives in another browser: the connection completes, and both can continue', async ({ page, browser }) => {
 	await control('user?name=phoneuser');
-	const post = { headers: { origin: 'http://localhost:4173' } };
+	const post = { headers: { origin: APP } };
 	// Safari: the tab where "Connect Hevy" was pressed. It gets the cookie; Hevy opens somewhere else.
 	await page.goto('/');
 	const start = await page.request.get('/auth/login', { maxRedirects: 0 });
@@ -453,7 +455,7 @@ test('the return from Hevy arrives in another browser: the connection completes,
 
 test('after a return in another browser, pressing a button there lets both browsers continue, each once', async ({ page, browser }) => {
 	await control('user?name=phoneuser2');
-	const post = { headers: { origin: 'http://localhost:4173' } };
+	const post = { headers: { origin: APP } };
 	await page.goto('/');
 	const authorize = (await page.request.get('/auth/login', { maxRedirects: 0 })).headers()['location'];
 	const otherContext = await browser.newContext();
@@ -487,7 +489,7 @@ test('a return with a state this server never issued is refused', async ({ reque
 });
 
 test('a Spanish browser gets Spanish, the header link switches, and the copies in Hevy are named in Spanish', async ({ browser }) => {
-	const context = await browser.newContext({ locale: 'es-ES', timezoneId: 'Europe/Madrid', baseURL: 'http://localhost:4173' });
+	const context = await browser.newContext({ locale: 'es-ES', timezoneId: 'Europe/Madrid', baseURL: APP });
 	const page = await context.newPage();
 	const errors: string[] = [];
 	page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -706,8 +708,8 @@ test('a shared link gets a picture and one address; pages are not for shared cac
 	expect(language.headers()['cdn-cache-control']).toBe('no-store');
 
 	await page.goto('/demo');
-	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'http://localhost:4173/demo');
-	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', 'http://localhost:4173/og.png');
+	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `${APP}/demo`);
+	await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', `${APP}/og.png`);
 	await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'Matchweek: for athletes who lift');
 	const picture = await request.get('/og.png');
 	expect(picture.status()).toBe(200);
