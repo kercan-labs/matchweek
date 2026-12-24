@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 .tools/
+deploy/tunnel/
 dist/
 build/
 .next/

@@ -698,6 +698,12 @@ test('a shared link gets a picture and one address; pages are not for shared cac
 	const personal = await request.get('/app', { maxRedirects: 0 });
 	expect(personal.headers()['cache-control']).toBe('no-store');
 	expect(personal.headers()['cdn-cache-control']).toBe('no-store');
+	// The same page spelled another way is still the same page.
+	const spelled = await request.get('/%61pp', { maxRedirects: 0 });
+	expect(spelled.status()).toBe(personal.status());
+	expect(spelled.headers()['cache-control']).toBe('no-store');
+	const language = await request.get('/?lang=es', { maxRedirects: 0 });
+	expect(language.headers()['cdn-cache-control']).toBe('no-store');
 
 	await page.goto('/demo');
 	await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', 'http://localhost:4173/demo');

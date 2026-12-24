@@ -1,6 +1,8 @@
 # Matchweek on a single host. The only way in from the internet is the reverse
 # proxy in front of it (Tailscale Funnel); the container port is bound to
 # loopback and never published on a public interface.
+# Optional second way in: a Cloudflare Tunnel (profile "tunnel"), see README.md. It dials out;
+# it opens no port either.
 name: matchweek
 services:
   app:
@@ -19,6 +21,10 @@ services:
       - 9.9.9.9
     ports:
       - "127.0.0.1:3000:3000"
+    networks:
+      default: {}
+      tunnel:
+        ipv4_address: 172.30.0.2
     volumes:
       - data:/data
     read_only: true
@@ -36,5 +42,51 @@ services:
       options:
         max-size: 5m
         max-file: "3"
+
+  # Where it leads is fixed by the read-only config file on this host, not by a dashboard.
+  tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.2@sha256:1984c699f48667554b8249e4f4953bf3d217ec20a9f6974a3770fb79712087e4
+    restart: unless-stopped
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    # The owner of deploy/tunnel on the host, so the credentials file can stay mode 600.
+    user: "${TUNNEL_USER:-65532:65532}"
+    networks:
+      egress: {}
+      tunnel:
+        # The app knows the tunnel by this address (TUNNEL_PEER).
+        ipv4_address: 172.30.0.3
+    dns:
+      - 1.1.1.1
+      - 9.9.9.9
+    volumes:
+      - ./tunnel:/etc/cloudflared:ro
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: 128m
+    cpus: 0.5
+    healthcheck:
+      test: ["CMD", "cloudflared", "tunnel", "--metrics", "127.0.0.1:20241", "ready"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: 5m
+        max-file: "3"
+
+networks:
+  # Only the app and the tunnel's connector, with no route out.
+  tunnel:
+    internal: true
+    ipam:
+      config:
+        - subnet: 172.30.0.0/29
+  egress: {}
 volumes:
   data:

@@ -68,6 +68,8 @@ describe('the second address', () => {
 		const url = new URL(`https://first.example:8443${path}`);
 		const event = {
 			url,
+			// The router matches on the decoded path, as SvelteKit does.
+			route: { id: decodeURIComponent(url.pathname).replace(/^\/team\/.+/, '/team/[token]') },
 			request: new Request(url, init),
 			getClientAddress: () => peer,
 			cookies: { get: () => undefined, serialize: () => '' },
@@ -101,6 +103,27 @@ describe('the second address', () => {
 			expect(response.headers.get('location'), path).toBe(`https://first.example:8443${path}`);
 			expect(response.headers.get('cache-control'), path).toBe('no-store');
 		}
+	});
+
+	it('knows a page by its route, however its address is spelled', async () => {
+		setEnvForTests(base);
+		for (const path of ['/%61uth/login', '/%61pp', '/%74eam/abc', '/connec%74/status', '/%61ccount/delete']) {
+			const there = await run(TUNNEL, path, { headers: cf });
+			expect(there.resolved, path).toBe(false);
+			expect(there.response.headers.get('location'), path).toBe(`https://first.example:8443${path}`);
+		}
+		const team = await run(HOST_PROXY, '/%74eam/abc', { headers: { 'x-forwarded-for': '198.51.100.9' } });
+		expect(team.response.headers.get('cache-control')).toBe('no-store');
+		expect(team.response.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+	});
+
+	it('counts an encoded sign-in address as a sign-in', async () => {
+		setEnvForTests(base);
+		const statuses = [];
+		for (let i = 0; i < 61; i++) statuses.push((await run(HOST_PROXY, '/%61uth/login', { headers: { 'x-forwarded-for': '198.51.100.61' } })).response);
+		expect(statuses.slice(0, 60).every((r) => r.status === 200)).toBe(true);
+		expect(statuses[60].status).toBe(429);
+		expect(statuses[60].headers.get('cdn-cache-control')).toBe('no-store');
 	});
 
 	it('signs nobody in there, whatever cookie is sent, and takes no writes', async () => {

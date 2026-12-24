@@ -9,8 +9,23 @@ const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Everything that needs a sign-in. On the second address these lead to the address registered with Hevy. */
 const PERSONAL = ['/auth/', '/app', '/connect/', '/team/', '/account/'];
 
+const PRIVATE = { 'cache-control': 'no-store', 'cdn-cache-control': 'no-store' };
+
 const text = (status: number, body: string) =>
-	new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+	new Response(body, { status, headers: { 'content-type': 'text/plain; charset=utf-8', ...PRIVATE } });
+
+/**
+ * Which part of the site is asked for: the route the router chose. The address as typed is not
+ * enough, because it may spell the same page another way (/%61pp is /app).
+ */
+function placeOf(event: { route: { id: string | null }; url: URL }): string {
+	if (event.route.id) return event.route.id;
+	try {
+		return decodeURIComponent(event.url.pathname);
+	} catch {
+		return event.url.pathname;
+	}
+}
 
 let lastPurge = 0;
 function purgeOccasionally(): void {
@@ -28,6 +43,7 @@ export const init = (): void => {
 export const handle: Handle = async ({ event, resolve }) => {
 	const { request, url } = event;
 	const safe = SAFE_METHODS.has(request.method);
+	const place = placeOf(event);
 
 	// CSRF: every state-changing request must come from this origin, whatever its content type.
 	if (!safe && request.headers.get('origin') !== env().APP_ORIGIN) {
@@ -39,13 +55,13 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const second = viaTunnel(event);
 	if (second) {
 		if (!safe) return text(403, 'Cross-site request refused.');
-		if (PERSONAL.some((p) => url.pathname.startsWith(p))) {
-			return new Response(null, { status: 307, headers: { location: `${env().APP_ORIGIN}${url.pathname}${url.search}`, 'cache-control': 'no-store', 'cdn-cache-control': 'no-store' } });
+		if (PERSONAL.some((p) => place.startsWith(p))) {
+			return new Response(null, { status: 307, headers: { location: `${env().APP_ORIGIN}${url.pathname}${url.search}`, ...PRIVATE } });
 		}
 	}
 
 	// The waiting tab asks every few seconds whether its connection is finished: that counts as reading.
-	const bucket = url.pathname === '/connect/status' ? limits.read : url.pathname.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
+	const bucket = place === '/connect/status' ? limits.read : place.startsWith('/auth/') ? limits.auth : safe ? limits.read : limits.write;
 	if (!bucket.take(clientKey(event))) {
 		const asks = pickLocale(request.headers.get('accept-language'));
 		return text(429, say(asks)`Too many requests. Please wait a few minutes and try again.`);
@@ -58,7 +74,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (safe && isLocale(asked)) {
 		const back = new URL(url);
 		back.searchParams.delete('lang');
-		return new Response(null, { status: 303, headers: { location: `${back.pathname}${back.search}`, 'set-cookie': event.cookies.serialize(LOCALE_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'lax', secure: isSecureOrigin(), maxAge: 365 * 24 * 60 * 60 }) } });
+		return new Response(null, { status: 303, headers: { ...PRIVATE, location: `${back.pathname}${back.search}`, 'set-cookie': event.cookies.serialize(LOCALE_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'lax', secure: isSecureOrigin(), maxAge: 365 * 24 * 60 * 60 }) } });
 	}
 	const kept = event.cookies.get(LOCALE_COOKIE);
 	event.locals.locale = isLocale(kept) ? kept : pickLocale(request.headers.get('accept-language'));
@@ -90,8 +106,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		'accelerometer=(), camera=(), geolocation=(), gyroscope=(), microphone=(), payment=(), usb=(), browsing-topics=()'
 	);
 	if (isSecureOrigin()) h.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-	const teamLink = url.pathname.startsWith('/team/');
-	if (event.locals.user || url.pathname.startsWith('/auth/') || url.pathname.startsWith('/app') || url.pathname.startsWith('/connect/') || teamLink) {
+	const teamLink = place.startsWith('/team/');
+	if (event.locals.user || place.startsWith('/auth/') || place.startsWith('/app') || place.startsWith('/connect/') || teamLink) {
 		h.set('Cache-Control', 'no-store');
 	} else if (!h.has('Cache-Control')) {
 		// Pages are made per visitor (language, sign-in): a browser may keep one, checking each time.
