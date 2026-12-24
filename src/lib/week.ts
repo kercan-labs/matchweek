@@ -455,7 +455,10 @@ export function buildWeek({ routines, muscles, schedule, sessions, now: at, whic
 			load: skipped ? t`Skipped this week` : loadText(trimmed ? { ...planned, ...after(routine, p.trims) } : planned),
 			...(moved ? { moved } : {}),
 			...(trimmed ? { trimmed } : {}),
-			notes: a.remaining.map((f) => describeFinding(f, slot, around)),
+			// Two matches on one day can say the same thing in the same words: once is enough.
+			notes: a.remaining
+				.map((f) => describeFinding(f, slot, around))
+				.filter((n, i, all) => all.findIndex((x) => x.rule === n.rule && x.headline === n.headline && x.detail === n.detail) === i),
 			stillTooClose: a.remaining.some((f) => f.severity === 'conflict'),
 			...(fitsInFullOn ? { fitsInFullOn } : {})
 		});

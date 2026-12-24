@@ -132,6 +132,15 @@ describe('the demo athletes, each on their own week', () => {
 		expect(card(w, 'Push').badge).toBe('unchanged');
 	});
 
+	it('gives a reason once, also when two matches on the same day both ask for it', () => {
+		for (const { id } of DEMO_ATHLETES) {
+			for (const d of demo(id).days) {
+				const said = (d.lift?.notes ?? []).map((n) => `${n.rule} ${n.headline} ${n.detail}`);
+				expect(new Set(said).size, `${id} ${d.name}`).toBe(said.length);
+			}
+		}
+	});
+
 	it('plans the padel tournament day as one long day: the legs get two days, not one', () => {
 		const w = demo('padel');
 		// The low-key league night is planned for like a practice, and still costs the legs the next morning.
