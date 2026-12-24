@@ -1,6 +1,6 @@
 <div class="prose">
 	<h1>Política de privacidad</h1>
-	<p class="muted">Última actualización: 23 de diciembre de 2026.</p>
+	<p class="muted">Última actualización: 24 de diciembre de 2026.</p>
 
 	<h2>Quién está detrás</h2>
 	<p>Matchweek es un proyecto personal de un desarrollador independiente (GitHub: kercan-labs). Hevy no lo gestiona, patrocina ni avala.</p>
@@ -47,7 +47,7 @@
 	<p>Solo las empresas que alojan el servidor y llevan el tráfico hasta él, como encargadas del tratamiento:</p>
 	<ul>
 		<li>El proveedor de alojamiento del único servidor en el que funciona esta aplicación.</li>
-		<li><strong>Cloudflare</strong>, cuando usas el sitio en mymatchweek.com. Tus peticiones pasan por la red de Cloudflare, que protege el servidor y es donde termina la conexión cifrada de tu navegador. Por eso Cloudflare trata tu dirección IP y, técnicamente, puede ver las páginas que cargas. Está configurado para no guardarlas en caché, y no se añaden ni la analítica ni los scripts de Cloudflare.</li>
+		<li><strong>Cloudflare</strong>, cuando usas el sitio en mymatchweek.com. Tus peticiones pasan por la red de Cloudflare, que protege el servidor y es donde termina la conexión cifrada de tu navegador. Por eso Cloudflare trata tu dirección IP y, técnicamente, puede ver las páginas que cargas. Está configurado para no guardarlas en caché, y no se añaden ni la analítica ni los scripts de Cloudflare. Si una página no llega a cargarse, tu navegador puede comunicar ese error de red a Cloudflare.</li>
 		<li><strong>Tailscale</strong>, cuando usas la dirección que termina en ts.net. Tailscale retransmite la conexión cifrada hasta el servidor y trata tu dirección IP; no puede leer las páginas.</li>
 	</ul>
 	<p>Tus tokens de Hevy nunca salen del servidor ni se envían a tu navegador, así que ni Cloudflare ni Tailscale los reciben. No hay más destinatarios.</p>

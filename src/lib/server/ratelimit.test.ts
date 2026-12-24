@@ -97,6 +97,19 @@ describe('the second address', () => {
 		expect(first.response.headers.get('cache-control')).toBe('private, no-cache');
 	});
 
+	it('changing the language never leads to another site', async () => {
+		setEnvForTests(base);
+		for (const [peer, headers] of [[TUNNEL, cf], [HOST_PROXY, { 'x-forwarded-for': '198.51.100.9' }]] as const) {
+			for (const path of ['//evil.example?lang=es', '///evil.example/x?lang=es&a=1', '/\\evil.example?lang=es']) {
+				const { response } = await run(peer, path, { headers });
+				const target = new URL(response.headers.get('location') ?? '', 'https://here.example/');
+				expect(response.status, path).toBe(303);
+				expect(target.host, path).toBe('here.example');
+			}
+			expect((await run(peer, '/demo?athlete=padel&lang=es', { headers })).response.headers.get('location')).toBe('/demo?athlete=padel');
+		}
+	});
+
 	it('leads plain http to https, on the tunnel only', async () => {
 		setEnvForTests(base);
 		const plain = await run(TUNNEL, '/demo?athlete=padel', { headers: { ...cf, 'x-forwarded-proto': 'http' } });

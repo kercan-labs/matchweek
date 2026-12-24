@@ -1,6 +1,6 @@
 <div class="prose">
 	<h1>Privacy notice</h1>
-	<p class="muted">Last updated 23 December 2026.</p>
+	<p class="muted">Last updated 24 December 2026.</p>
 
 	<h2>Who runs this</h2>
 	<p>Matchweek is a personal project by an independent developer (GitHub: kercan-labs). It is not operated, sponsored or endorsed by Hevy.</p>
@@ -47,7 +47,7 @@
 	<p>Only the companies that host the server and carry the traffic to it, as processors:</p>
 	<ul>
 		<li>The hosting provider of the single server this app runs on.</li>
-		<li><strong>Cloudflare</strong>, when you use the site at mymatchweek.com. Your requests pass through Cloudflare's network, which protects the server and is where the encrypted connection from your browser ends. Cloudflare therefore handles your IP address and can technically see the pages you load. It is set not to cache them, and no Cloudflare analytics or scripts are added.</li>
+		<li><strong>Cloudflare</strong>, when you use the site at mymatchweek.com. Your requests pass through Cloudflare's network, which protects the server and is where the encrypted connection from your browser ends. Cloudflare therefore handles your IP address and can technically see the pages you load. It is set not to cache them, and no Cloudflare analytics or scripts are added. If a page fails to load, your browser may report that network error to Cloudflare.</li>
 		<li><strong>Tailscale</strong>, when you use the address ending in ts.net. Tailscale relays the encrypted connection to the server and handles your IP address; it cannot read the pages.</li>
 	</ul>
 	<p>Your Hevy tokens never leave the server and are never sent to your browser, so neither Cloudflare nor Tailscale receives them. There are no other recipients.</p>

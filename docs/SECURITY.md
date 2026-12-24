@@ -53,8 +53,8 @@ Browser ⇄ app server ⇄ Hevy API; app server ⇄ database; app server ⇄ LLM
 - [x] CSRF protection on every state-changing request (Origin check on every non-GET request; SameSite=Lax cookies)
 
 ### Web hardening
-- [ ] HTTPS only, HSTS
-- [ ] Strict CSP (nonce-based scripts, no `unsafe-inline`), `frame-ancestors 'none'`
+- [x] HTTPS only, HSTS
+- [x] Strict CSP (nonce-based scripts, no `unsafe-inline`), `frame-ancestors 'none'`
 - [x] `X-Content-Type-Options: nosniff`, `Referrer-Policy`, `Permissions-Policy`
 - [ ] Output encoding everywhere; user-controlled strings never reach HTML/SVG unescaped (incl. generated share images)
 - [ ] Schema validation of all inbound requests and all Hevy API responses
@@ -82,7 +82,7 @@ Browser ⇄ app server ⇄ Hevy API; app server ⇄ database; app server ⇄ LLM
 - [ ] Container runs as non-root, read-only root filesystem, dropped capabilities, `no-new-privileges`
 - [ ] Own Docker network and own system user; no shared volumes/ports with the other service on the host
 - [ ] Container ports published on `127.0.0.1` only — never `0.0.0.0` (Docker bypasses ufw for published ports)
-- [ ] Only ingress is Tailscale Funnel on port 8443; no firewall rule added, public SSH stays closed
+- [x] Only ingress is Tailscale Funnel on port 8443 and, since 24 December, an outbound Cloudflare Tunnel; no firewall rule added, public SSH stays closed
 - [ ] External port scan after every deploy shows no newly open port (result recorded in the verification log and reported to the owner)
 - [ ] Existing Tailscale Serve entry on :443 (other service) unchanged before/after deploy
 - [ ] Automatic TLS; database not reachable from the network
@@ -170,3 +170,4 @@ https://mymatchweek.com leads to the same app through a Cloudflare Tunnel. The f
 - **Cloudflare sees what passes through it**, including the address of a team link before it leads on. Nothing rendered may be kept by a shared cache. Named in the privacy page.
 - **Independent review before opening:** no Critical or High. Two Medium, fixed: path checks read the address as typed, so an encoded spelling (`/%61uth/login`) skipped the redirect, the sign-in rate limit and the no-store headers (now decided by the route, with tests); and closing the tunnel in the wrong order would have served the whole app there (order written in `deploy/README.md`).
 - **Found after opening, fixed the same evening:** Cloudflare added its own visitor-measuring script to the pages, with the page's nonce, so the content policy let it load. Pages on the second address now say `no-transform`, which forbids changing them. Plain http there now leads to https.
+- **Independent check after opening (live, 45 ordinary requests):** one Medium, there since the language link was added and on both addresses: `//other.example?lang=es` answered with a redirect to that other site. Fixed, with tests. Cloudflare asks browsers to report failed loads to it (`NEL`); said in the privacy page.

@@ -78,7 +78,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (safe && isLocale(asked)) {
 		const back = new URL(url);
 		back.searchParams.delete('lang');
-		return new Response(null, { status: 303, headers: { ...PRIVATE, location: `${back.pathname}${back.search}`, 'set-cookie': event.cookies.serialize(LOCALE_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'lax', secure: isSecureOrigin(), maxAge: 365 * 24 * 60 * 60 }) } });
+		// One leading slash only: a browser reads "//name" as another site.
+		const path = back.pathname.replace(/^\/{2,}/, '/');
+		return new Response(null, { status: 303, headers: { ...PRIVATE, location: `${path}${back.search}`, 'set-cookie': event.cookies.serialize(LOCALE_COOKIE, asked, { path: '/', httpOnly: true, sameSite: 'lax', secure: isSecureOrigin(), maxAge: 365 * 24 * 60 * 60 }) } });
 	}
 	const kept = event.cookies.get(LOCALE_COOKIE);
 	event.locals.locale = isLocale(kept) ? kept : pickLocale(request.headers.get('accept-language'));
