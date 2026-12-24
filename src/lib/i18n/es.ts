@@ -740,5 +740,8 @@ export const ES: Record<string, string> = {
 	"1 new workout": "1 entrenamiento nuevo",
 	"{0} new workouts": "{0} entrenamientos nuevos",
 	"1 workout is no longer in Hevy and was taken out": "1 entrenamiento ya no está en Hevy y se ha quitado",
-	"{0} workouts are no longer in Hevy and were taken out": "{0} entrenamientos ya no están en Hevy y se han quitado"
+	"{0} workouts are no longer in Hevy and were taken out": "{0} entrenamientos ya no están en Hevy y se han quitado",
+
+	// Home screen
+	"For next week: open your browser's share button or menu and choose \"Add to Home Screen\" to keep Matchweek on your phone.": "Para la próxima semana: abre el botón de compartir o el menú del navegador y elige «Añadir a pantalla de inicio» para tener Matchweek en tu móvil."
 };

@@ -531,3 +531,7 @@ html, body { overflow-x: clip; }
 .plan .done-line { margin: 0 0 var(--s2); }
 .done-count { color: var(--ok, inherit); }
 .badge2.done::before { content: none; }
+
+/* The home-screen hint: on a phone, in the browser. In the installed app there is nothing left to add. */
+.install { display: none; }
+@media (pointer: coarse) and (max-width: 40rem) and (display-mode: browser) { .install { display: block; } }

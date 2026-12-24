@@ -142,6 +142,8 @@
 				<ul>{#each form.own as line (line)}<li>{line}</li>{/each}</ul>
 			{/if}
 			<p>{t`Your own routines were not touched.`}{form.sent.length ? ` ${t`Pull down in Hevy to refresh.`}` : ''}</p>
+			<!-- Once, after the first send. The style sheet shows it on a phone only, and not in the installed app. -->
+			{#if form.sent.length && form.updated === 0}<p class="install">{t`For next week: open your browser's share button or menu and choose "Add to Home Screen" to keep Matchweek on your phone.`}</p>{/if}
 		</div>
 	{/if}
 	{#if week.problems.length}

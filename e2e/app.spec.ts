@@ -727,3 +727,33 @@ test('the sport tiles on the first page open that sport\'s sample week', async (
 	await expect(page.getByRole('button', { name: 'Basketball', exact: true })).toHaveAttribute('aria-pressed', 'true');
 	await expect(dayCard(page, 'Saturday').getByText('Basketball match')).toBeVisible();
 });
+
+test('the site can be put on the home screen, and a phone is told so once, after the first send', async ({ page, browser, request }) => {
+	const manifest = await request.get('/manifest.webmanifest');
+	expect(manifest.headers()['content-type']).toContain('application/manifest+json');
+	const { start_url, display, icons } = (await manifest.json()) as { start_url: string; display: string; icons: { src: string }[] };
+	expect([start_url, display]).toEqual(['/app', 'standalone']);
+	for (const src of [...icons.map((i) => i.src), '/apple-touch-icon.png']) {
+		expect((await request.get(src)).headers()['content-type']).toBe('image/png');
+	}
+	await page.goto('/');
+	await expect(page.locator('link[rel="manifest"]')).toHaveAttribute('href', '/manifest.webmanifest');
+
+	const phone = await browser.newContext({ baseURL: APP, viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true, locale: 'en-GB' });
+	const p = await phone.newPage();
+	await connectAs(p, 'pwa');
+	await addEvent(p, 'Volleyball', 'Thursday', '21:30');
+	await generate(p);
+	const hint = p.getByText(/Add to Home Screen/);
+	await expect(hint).toHaveCount(0);
+	await p.getByRole('button', { name: 'Confirm and send to Hevy' }).click();
+	await expect(p.getByText('Sent to Hevy')).toBeVisible();
+	await expect(hint).toBeVisible();
+	await p.screenshot({ path: '.tmp/pwa-hint.png' });
+	// On a computer the same line stays out of the way.
+	await p.setViewportSize({ width: 1280, height: 900 });
+	await expect(hint).toBeHidden();
+	await p.goto('/app');
+	await expect(hint).toHaveCount(0);
+	await phone.close();
+});

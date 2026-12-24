@@ -110,6 +110,10 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+	<meta name="apple-mobile-web-app-title" content={OG.name} />
+	<!-- Installable only where signing in happens: from the second address the visitor's own week would open outside the app. -->
+	{#if !data.second}<link rel="manifest" href="/manifest.webmanifest" />{/if}
 	<meta name="description" content={t`Plan your gym week around your matches, races and tournaments. For athletes who lift: football, basketball, padel, running and more. An independent companion for Hevy.`} />
 	<!-- What a shared link shows. Personal pages carry none of it. -->
 	{#if !PRIVATE.some((p) => page.url.pathname.startsWith(p))}
