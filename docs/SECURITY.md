@@ -22,7 +22,7 @@ Living document. A security flaw is a release blocker. Every control below is ch
 | Malicious input via Hevy data | Workout titles, notes, custom exercise names, usernames | Stored XSS in UI and share cards, SVG/image injection, prompt injection (if an LLM is used) |
 | Compromised dependency / build | npm packages, GitHub Actions, base images | Secret exfiltration, backdoor |
 | Network attacker | Transport | Token interception → TLS only, HSTS |
-| Host-level neighbour | Shared VPS | Lateral movement between this app and the other service |
+| Host-level neighbour | Shared host | Lateral movement between this app and anything else on the host |
 | Operator error | Logs, screenshots, commits, promo material | Secret or private-data leak |
 
 ### Trust boundaries
@@ -80,11 +80,10 @@ Browser ⇄ app server ⇄ Hevy API; app server ⇄ database; app server ⇄ LLM
 
 ### Infrastructure
 - [ ] Container runs as non-root, read-only root filesystem, dropped capabilities, `no-new-privileges`
-- [ ] Own Docker network and own system user; no shared volumes/ports with the other service on the host
+- [ ] Own Docker network and own system user; no shared volumes/ports with anything else on the host
 - [ ] Container ports published on `127.0.0.1` only — never `0.0.0.0` (Docker bypasses ufw for published ports)
 - [x] Only ingress is Tailscale Funnel on port 8443 and, since 24 December, an outbound Cloudflare Tunnel; no firewall rule added, public SSH stays closed
 - [ ] External port scan after every deploy shows no newly open port (result recorded in the verification log and reported to the owner)
-- [ ] Existing Tailscale Serve entry on :443 (other service) unchanged before/after deploy
 - [ ] Automatic TLS; database not reachable from the network
 - [ ] Encrypted backups (if a DB exists); no debug mode in production
 - [ ] Health check + external uptime monitor + error alerts
@@ -98,21 +97,7 @@ Browser ⇄ app server ⇄ Hevy API; app server ⇄ database; app server ⇄ LLM
 
 ## 3. Host audit (2026-12-19)
 
-Read-only checks by the project; privileged readings (`ufw status verbose`, `sshd -T`) supplied by the host owner.
-
-| Item | Finding | Status |
-|---|---|---|
-| OS | Ubuntu 24.04 LTS, 4 vCPU, 8 GB RAM; system updates applied by the owner | OK |
-| SSH auth | Effective config: `permitrootlogin no`, `passwordauthentication no`; key-only | OK |
-| Firewall | ufw active: default deny incoming, allow outgoing, deny routed; inbound allowed only on the `tailscale0` interface (v4 + v6) | OK |
-| SSH exposure | sshd binds all interfaces, but the firewall admits it only over the tailnet | OK |
-| Automatic security updates | unattended-upgrades active | OK |
-| fail2ban | Not running; SSH is not reachable from the internet, so not required | Accepted |
-| Docker | 29.10.2 with Compose plugin; deploy user is in the `docker` group (root-equivalent, accepted by the owner because SSH is tailnet-only) | OK |
-| Existing service | One service on `127.0.0.1:8501`, tailnet-only via Tailscale Serve on :443 | Must stay untouched |
-| Public web ports | None open | OK |
-
-Baseline of listening sockets before any deploy: `:22` (firewalled to tailnet), tailnet `:443` (existing service), `127.0.0.1:8501` (existing service), local DNS stub. Post-deploy scans are compared against this.
+Read-only checks before the first deploy, with privileged readings supplied by the host owner: key-only SSH with root login off, a default-deny firewall that admits SSH only over a private network, automatic security updates, and no public ports open. The details of the host are not published here.
 
 ## 4. Verification log
 
@@ -144,7 +129,6 @@ Not yet verified (needs the live deployment): how the reverse proxy sets `X-Forw
 - Container started with `deploy/compose.yml`: unprivileged user, read-only filesystem, port bound to `127.0.0.1:3000`.
 - Only public ingress is the reverse proxy on port 8443. Through it: `/healthz` 200, HSTS, CSP and frame headers present, `/auth/login` redirects to Hevy with `state` and an S256 challenge.
 - External scan of the host's public address, all 65,535 TCP ports, two passes, scanner verified against a known-open port: no open ports.
-- The other service on the host is still reachable only inside the private network.
 - Nightly encrypted backup scheduled; one backup taken and a test decrypt read back a valid SQLite header.
 - Still to verify: real Hevy OAuth round trip, and that rate limits key on the visitor's address behind the proxy.
 
